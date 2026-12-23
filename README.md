@@ -4,7 +4,7 @@ A data pipeline and forecast of how extreme heat drives electricity demand in Sa
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works and saves data locally. Cloud storage, the forecast model and the dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. The Athena tables, forecast model and dashboard are not built yet.
 
 ## How it fits together
 
@@ -37,8 +37,8 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Stage | Tools | Status |
 |---|---|---|
 | Explore the data | pandas, matplotlib | Done |
-| Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally |
-| Store and query | AWS S3, Athena | In progress: AWS account ready |
+| Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally or to S3 |
+| Store and query | AWS S3, Athena | In progress: data is in S3, Athena tables are next |
 | Transform and test | dbt | Planned |
 | Forecast demand | LightGBM | Planned |
 | Run daily | GitHub Actions | Planned |

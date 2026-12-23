@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Daily pipeline and forecast of how extreme heat drives SRP electricity demand"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-  "pandas>=2.2,<3", # awswrangler (step 2, AWS part) targets pandas 2
+  "boto3[crt]>=1.41", # crt: needed to use `aws login` credentials
+  "pandas>=2.2,<3",
   "pyarrow>=16",
   "python-dotenv>=1.0",
   "requests>=2.32",
@@ -14,6 +15,7 @@ dependencies = [
 dev = [
   "jupyter>=1.1",
   "matplotlib>=3.9",
+  "moto[s3]>=5",
   "pytest>=8",
   "responses>=0.25",
   "ruff>=0.5",

@@ -1,7 +1,8 @@
 """Download demand and weather, and save them as raw Parquet files.
 
 Daily run (re-downloads the last few days, because EIA revises them):
-    python -m phx_heat.extract.run --local
+    python -m phx_heat.extract.run --local     (save on this computer)
+    python -m phx_heat.extract.run --s3        (save to the S3 bucket)
 Backfill a date range:
     python -m phx_heat.extract.run --local --start 2023-01-01 --end 2026-12-22
 """
@@ -9,12 +10,13 @@ import argparse
 import logging
 from datetime import UTC, date, datetime, timedelta
 
+import boto3
 import pandas as pd
 
+from phx_heat import io_local, io_s3
 from phx_heat.config import ROOT, load_settings
 from phx_heat.extract.eia import fetch_srp_demand
 from phx_heat.extract.weather import fetch_weather_forecast, fetch_weather_history
-from phx_heat.io_local import overwrite_partitions
 
 log = logging.getLogger("phx_heat.extract")
 
@@ -71,20 +73,27 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--start", type=date.fromisoformat, help="first day, YYYY-MM-DD (UTC)")
     parser.add_argument("--end", type=date.fromisoformat, help="last day, YYYY-MM-DD (UTC)")
-    parser.add_argument("--local", action="store_true", help="save to data/raw/")
+    where = parser.add_mutually_exclusive_group(required=True)
+    where.add_argument("--local", action="store_true", help="save to data/raw/")
+    where.add_argument("--s3", action="store_true", help="save to raw/ in the S3 bucket")
     args = parser.parse_args()
-    if not args.local:
-        parser.error("saving to S3 isn't built yet, so add --local")
     if args.end and not args.start:
         parser.error("--end needs --start")
     now = datetime.now(UTC).replace(tzinfo=None, microsecond=0)
     if args.start and args.start > (args.end or now.date()):
         parser.error("--start is after --end")
+    settings = load_settings()
+    if args.s3 and not settings.s3_bucket:
+        parser.error("S3_BUCKET is missing. Add it to .env (see .env.example).")
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     for name, df in run(args.start, args.end, now).items():
         key = "run_dt" if name == "openmeteo_forecast" else "dt"
-        days = overwrite_partitions(df, LOCAL_RAW / name, key)
+        if args.s3:
+            s3 = boto3.client("s3", region_name=settings.aws_region)
+            days = io_s3.overwrite_partitions(df, s3, settings.s3_bucket, f"raw/{name}", key)
+        else:
+            days = io_local.overwrite_partitions(df, LOCAL_RAW / name, key)
         log.info("%s: %s rows in %s folder(s)", name, f"{len(df):,}", days)
 
 

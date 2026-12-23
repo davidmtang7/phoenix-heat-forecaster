@@ -17,7 +17,7 @@ flowchart LR
   A --> M[Forecast model]
   M --> D[Streamlit dashboard]
   classDef planned stroke-dasharray: 5 5
-  class S3,A,M,D planned
+  class A,M,D planned
 ```
 
 Dashed boxes are not built yet. GitHub Actions will run the whole pipeline daily.

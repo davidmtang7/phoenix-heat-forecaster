@@ -6,13 +6,31 @@ Air conditioning pushes Phoenix's electricity demand to its peak every summer, a
 
 **Status: in progress.** The extractor works and saves data locally. Cloud storage, the forecast model and the dashboard are not built yet.
 
+## How it fits together
+
+```mermaid
+flowchart LR
+  EIA[EIA API<br/>SRP demand] --> X[Python extractor]
+  OM[Open-Meteo API<br/>Phoenix weather] --> X
+  X --> S3[(AWS S3)]
+  S3 --> A[Athena + dbt<br/>clean and test]
+  A --> M[Forecast model]
+  M --> D[Streamlit dashboard]
+  classDef planned stroke-dasharray: 5 5
+  class S3,A,M,D planned
+```
+
+Dashed boxes are not built yet. GitHub Actions will run the whole pipeline daily.
+
 ## What the data shows
 
 ![Scatter plot of SRP hourly demand against Phoenix temperature. Demand is flat up to about 75°F, then climbs steeply.](docs/demand_vs_temperature.png)
 
 Demand is flat in mild weather, then climbs steeply above about 75°F. At 110°F and above, the typical hour uses about 2.5 times as much electricity as at 60 to 75°F (data from January 2023 to December 2026).
 
-The full analysis is in [notebooks/explore.ipynb](notebooks/explore.ipynb).
+The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
+
+**COVID did not noticeably distort total demand.** Compared with 2019 at the same temperature, time of day, season and type of day, summer weekday demand was about 2% higher in 2020, less than the increases in 2021 to 2023. The model can therefore use the 2020 data, which includes 133 hours at 110°F or above.
 
 ## Progress
 
@@ -20,7 +38,7 @@ The full analysis is in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 |---|---|---|
 | Explore the data | pandas, matplotlib | Done |
 | Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally |
-| Store and query | AWS S3, Athena | Next |
+| Store and query | AWS S3, Athena | In progress: AWS account ready |
 | Transform and test | dbt | Planned |
 | Forecast demand | LightGBM | Planned |
 | Run daily | GitHub Actions | Planned |
@@ -28,6 +46,7 @@ The full analysis is in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 
 ## How the extractor works
 
+- **Coverage:** every hour from January 2019 onward, the earliest EIA's API goes back.
 - **Demand:** hourly SRP demand, and SRP's own day-ahead forecast, from the [U.S. Energy Information Administration](https://www.eia.gov/opendata/) (EIA).
 - **Weather:** hourly temperature, "feels like" temperature, humidity and sunlight at Phoenix Sky Harbor, from [Open-Meteo](https://open-meteo.com/).
 - **Storage:** Parquet files, one folder per day, with all times in UTC.

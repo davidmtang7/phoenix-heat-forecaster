@@ -1,0 +1,40 @@
+name: Daily forecast
+
+on:
+  schedule:
+    - cron: "7 13 * * *" # 6:07 AM in Phoenix. GitHub is busiest exactly on the hour.
+  workflow_dispatch: # adds a "Run workflow" button
+
+permissions:
+  id-token: write # lets GitHub prove to AWS which repo this is
+  contents: read
+
+concurrency: daily-forecast # never two at once
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      EIA_API_KEY: ${{ secrets.EIA_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          activate-environment: true
+          enable-cache: true
+      - run: uv pip install -r requirements.txt -e .
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+          mask-aws-account-id: true
+      - name: First try
+        id: first
+        continue-on-error: true
+        run: scripts/daily.sh
+      - name: Wait 20 minutes, then try again
+        if: steps.first.outcome == 'failure'
+        run: sleep 1200 && scripts/daily.sh

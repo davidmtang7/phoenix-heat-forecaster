@@ -1,10 +1,12 @@
 # Phoenix Heat Forecaster
 
+[![Tests](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/tests.yml/badge.svg)](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/tests.yml) [![Daily forecast](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/daily.yml/badge.svg)](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/daily.yml)
+
 A data pipeline and forecast of how extreme heat drives electricity demand in Salt River Project's (SRP) Phoenix service area.
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. The Athena tables, daily automation and dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. GitHub Actions runs it every morning. The Athena tables and dashboard are not built yet.
 
 ## How it fits together
 
@@ -20,7 +22,7 @@ flowchart LR
   class A,D planned
 ```
 
-Dashed boxes are not built yet. GitHub Actions will run the whole pipeline daily.
+Dashed boxes are not finished yet. dbt runs on DuckDB until Athena access works.
 
 ## What the data shows
 
@@ -40,8 +42,8 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally or to S3 |
 | Store and query | AWS S3, Athena | In progress: data is in S3, Athena is waiting on an AWS account access issue |
 | Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
-| Forecast demand | LightGBM, linear regression | Done, runs by hand for now |
-| Run daily | GitHub Actions | Planned |
+| Forecast demand | LightGBM, linear regression | Done |
+| Run daily | GitHub Actions, AWS S3 | Done |
 | Dashboard | Streamlit | Planned |
 
 ## How the extractor works
@@ -108,7 +110,7 @@ For context, SRP's own day-ahead forecast misses by 162 MWh over all hours and 2
 
 ## Live predictions
 
-One command predicts the next 24 hours and the next 7 days, and keeps every day's predictions.
+Every morning at about 6 AM Phoenix time, GitHub Actions downloads new data, cleans and tests it, and predicts the next 24 hours and the next 7 days. Every day's predictions are kept in S3. A failed run is tried once more after 20 minutes, and missed days are filled in by the next run. No AWS key is stored ([how GitHub signs in](infra/github/README.md)).
 
 - **They start from SRP's own day-ahead forecasts for past hours,** not from reported demand, which has looked too low since March 2026 (see below).
 - **They come from a newer model:** the same recipe as the scored one, but trained through February 2026. The scores above belong to the tested model, not to live predictions.

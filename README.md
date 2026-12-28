@@ -2,11 +2,13 @@
 
 [![Tests](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/tests.yml/badge.svg)](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/tests.yml) [![Daily forecast](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/daily.yml/badge.svg)](https://github.com/davidmtang7/phoenix-heat-forecaster/actions/workflows/daily.yml)
 
+**[Open the live dashboard](https://phoenix-heat-forecaster.streamlit.app)**
+
 A data pipeline and forecast of how extreme heat drives electricity demand in Salt River Project's (SRP) Phoenix service area.
 
-Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
+Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data every day and uses them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. GitHub Actions runs it every morning. A dashboard shows the results, but it only runs locally for now. The Athena tables are not built yet.
+**Status: running daily.** Hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. GitHub Actions runs it every morning. A [public dashboard](https://phoenix-heat-forecaster.streamlit.app) shows the results. The Athena tables are not built yet.
 
 ## How it fits together
 
@@ -19,10 +21,10 @@ flowchart LR
   A --> M[Forecast model]
   M --> D[Streamlit dashboard]
   classDef planned stroke-dasharray: 5 5
-  class A,D planned
+  class A planned
 ```
 
-Dashed boxes are not finished yet. dbt runs on DuckDB until Athena access works.
+The dashed box is not finished yet. dbt runs on DuckDB until Athena access works.
 
 ## What the data shows
 
@@ -44,7 +46,7 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
 | Forecast demand | LightGBM, linear regression | Done |
 | Run daily | GitHub Actions, AWS S3 | Done |
-| Dashboard | Streamlit, Altair | Built, not online yet |
+| Dashboard | Streamlit, Altair | Done, [live](https://phoenix-heat-forecaster.streamlit.app) |
 
 ## How the extractor works
 
@@ -120,7 +122,7 @@ To show how the tested model behaves, `replay` predicts the hottest week of the 
 
 ## Dashboard
 
-Five pages: the next 7 days, a replay of the hottest week of the test period, accuracy scores, how heat drives demand, and the data problems found along the way.
+[Live here](https://phoenix-heat-forecaster.streamlit.app). Five pages: the next 7 days, a replay of the hottest week of the test period, accuracy scores, how heat drives demand, and the data problems found along the way.
 
 The dashboard does no modeling. After each daily run, [export.py](src/phx_heat/export.py) writes a few small files, and the [app](app/streamlit_app.py) reads them from S3 with a key that [can only read those files](infra/dashboard/read-only-policy.json). Without a key, it reads the local copies.
 

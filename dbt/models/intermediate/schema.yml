@@ -14,3 +14,9 @@ models:
       - name: is_suspect
         description: True from March 2026, when EIA's SRP demand stops matching SRP's own forecast.
         data_tests: [not_null]
+  - name: int_observations_long
+    description: Every measurement in one shape, so new kinds of data can be added easily.
+    columns:
+      - name: metric_domain
+        data_tests:
+          - accepted_values: {arguments: {values: [electricity, weather]}}

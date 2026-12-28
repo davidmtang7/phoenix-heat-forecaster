@@ -1,0 +1,21 @@
+name: phx_heat
+version: "0.1.0"
+profile: phx_heat
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+target-path: target
+clean-targets: ["target", "logs"]
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  max_real_demand_mwh: 15000    # the highest normal reading since 2019 is 9,283
+  suspect_from: "2026-03-01"    # EIA's SRP demand stops matching SRP's own forecast
+
+models:
+  phx_heat:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: table

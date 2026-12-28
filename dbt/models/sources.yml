@@ -1,0 +1,14 @@
+version: 2
+sources:
+  - name: raw
+    schema: phx_heat_raw
+    config:
+      # DuckDB reads the local files directly. Athena will use its tables instead.
+      external_location: "read_parquet('../data/raw/{identifier}/*/data.parquet', hive_partitioning=true)"
+    tables:
+      - name: raw_eia_srp_demand
+        identifier: eia_srp_demand
+        description: Hourly SRP demand and SRP's day-ahead forecast, exactly as EIA reports them.
+      - name: raw_openmeteo_hourly
+        identifier: openmeteo_hourly
+        description: Hourly weather at Sky Harbor. An hour can appear once per source_api.

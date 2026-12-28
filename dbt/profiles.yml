@@ -1,0 +1,8 @@
+# Runs on this computer with DuckDB. An Athena target comes once AWS access works.
+phx_heat:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: ../data/phx_heat.duckdb
+      threads: 4

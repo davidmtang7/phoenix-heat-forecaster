@@ -1,0 +1,16 @@
+version: 2
+models:
+  - name: int_hourly_demand_weather
+    description: One row per hour with demand and weather. Skip rows where is_suspect is true when training or scoring a model.
+    columns:
+      - name: ts_utc
+        data_tests: [unique, not_null]
+      - name: temp_f
+        data_tests: [not_null]
+      - name: is_110f_plus
+        data_tests: [not_null]
+      - name: is_110f_day
+        data_tests: [not_null]
+      - name: is_suspect
+        description: True from March 2026, when EIA's SRP demand stops matching SRP's own forecast.
+        data_tests: [not_null]

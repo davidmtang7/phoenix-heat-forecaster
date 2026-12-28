@@ -1,0 +1,79 @@
+version: 2
+models:
+  - name: stg_srp_demand
+    description: SRP demand by hour, with spikes and sudden drops blanked out.
+    columns:
+      - name: ts_utc
+        data_tests: [unique, not_null]
+      - name: demand_mwh
+        description: Demand, or blank if it was missing or impossible.
+        data_tests:
+          - in_range: {arguments: {min_value: 500, max_value: 15000}}
+      - name: reported_mwh
+        description: The number EIA reported, before cleaning.
+      - name: reading_status
+        data_tests:
+          - not_null
+          - accepted_values: {arguments: {values: [ok, missing, spike, drop]}}
+  - name: stg_phx_weather
+    description: Sky Harbor weather by hour, one source per hour.
+    columns:
+      - name: ts_utc
+        data_tests: [unique, not_null]
+      - name: temp_f
+        data_tests:
+          - not_null
+          - in_range: {arguments: {min_value: 10, max_value: 130}}
+      - name: rh_pct
+        data_tests:
+          - in_range: {arguments: {min_value: 0, max_value: 100}}
+
+unit_tests:
+  - name: bad_readings_are_blanked
+    description: A spike, a drop and a gap are blanked. A 1.8x jump and normal hours are kept.
+    model: stg_srp_demand
+    given:
+      - input: source('raw', 'raw_eia_srp_demand')
+        format: sql
+        rows: |
+          select cast(t as timestamp) as period_utc, 'SRP' as respondent, 'D' as type, cast(v as double) as value_mwh
+          from (values
+            ('2025-01-01 00:00:00', 3000), ('2025-01-01 01:00:00', 70000),
+            ('2025-01-01 02:00:00', 3100), ('2025-01-01 03:00:00', 3000),
+            ('2025-01-01 04:00:00', 1000), ('2025-01-01 05:00:00', 3000),
+            ('2025-01-01 06:00:00', null), ('2025-01-01 07:00:00', 3000),
+            ('2025-01-01 08:00:00', 5400), ('2025-01-01 09:00:00', 3000),
+            ('2025-01-01 10:00:00', 3000), ('2025-01-01 11:00:00', null)
+          ) as x(t, v)
+    expect:
+      rows:
+        - {ts_utc: "2025-01-01 00:00:00", demand_mwh: 3000, reading_status: ok}
+        - {ts_utc: "2025-01-01 01:00:00", demand_mwh: null, reading_status: spike}
+        - {ts_utc: "2025-01-01 02:00:00", demand_mwh: 3100, reading_status: ok}
+        - {ts_utc: "2025-01-01 03:00:00", demand_mwh: 3000, reading_status: ok}
+        - {ts_utc: "2025-01-01 04:00:00", demand_mwh: null, reading_status: drop}
+        - {ts_utc: "2025-01-01 05:00:00", demand_mwh: 3000, reading_status: ok}
+        - {ts_utc: "2025-01-01 06:00:00", demand_mwh: null, reading_status: missing}
+        - {ts_utc: "2025-01-01 07:00:00", demand_mwh: 3000, reading_status: ok}
+        - {ts_utc: "2025-01-01 08:00:00", demand_mwh: 5400, reading_status: ok}
+        - {ts_utc: "2025-01-01 09:00:00", demand_mwh: 3000, reading_status: ok}
+        - {ts_utc: "2025-01-01 10:00:00", demand_mwh: 3000, reading_status: ok}
+
+  - name: history_source_wins
+    model: stg_phx_weather
+    given:
+      - input: source('raw', 'raw_openmeteo_hourly')
+        format: sql
+        rows: |
+          select cast(t as timestamp) as ts_utc, cast(f as double) as temperature_2m_f,
+                 0.0 as apparent_temperature_f, 0.0 as relative_humidity_2m_pct,
+                 0.0 as shortwave_radiation_wm2, s as source_api,
+                 timestamp '2025-01-02 00:00:00' as ingested_at
+          from (values
+            ('2025-01-01 00:00:00', 60, 'archive'), ('2025-01-01 00:00:00', 65, 'forecast'),
+            ('2025-01-01 01:00:00', 66, 'forecast')
+          ) as x(t, f, s)
+    expect:
+      rows:
+        - {ts_utc: "2025-01-01 00:00:00", temp_f: 60, weather_source: archive}
+        - {ts_utc: "2025-01-01 01:00:00", temp_f: 66, weather_source: forecast}

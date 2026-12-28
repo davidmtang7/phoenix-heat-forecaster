@@ -2,6 +2,7 @@
 
     python -m phx_heat.ml.train --validate-only   (compare ideas, never scores the test)
     python -m phx_heat.ml.train
+    python -m phx_heat.ml.train --live            (retrain on every good month for live use)
 """
 import argparse
 import json
@@ -100,11 +101,27 @@ def evaluate(models: dict[str, DemandModel], rows: pd.DataFrame, forecast: str,
     return results
 
 
+def train_live_models() -> None:
+    """The tested recipe, refit on every good month including the test months. Not scored."""
+    rows = load_table()
+    for forecast, features in FEATURES.items():
+        tested = joblib.load(MODELS_FOLDER / f"{forecast}_lightgbm.joblib")
+        learn = add_temp_change(set_starting_point(rows, forecast)).dropna(subset=["start_mwh"])
+        model = DemandModel(fit_trees(learn, features, tested.model.n_estimators), features)
+        joblib.dump(model, MODELS_FOLDER / f"{forecast}_live.joblib")
+        print(f"{forecast}: learned from {len(learn):,} hours, through {learn['ts_local'].max()}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--validate-only", action="store_true",
                         help="compare ideas on the validation year without scoring the test")
+    parser.add_argument("--live", action="store_true",
+                        help="refit the tested recipe on every good month for live predictions")
     args = parser.parse_args()
+    if args.live:
+        train_live_models()
+        return
 
     train, validation, test = split(load_table())
     weather = pd.read_parquet(PAST_FORECASTS), load_weather()

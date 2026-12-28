@@ -17,7 +17,7 @@ vars:
 models:
   phx_heat:
     staging:
-      +materialized: view
+      +materialized: table
     intermediate:
       +materialized: table
     marts:

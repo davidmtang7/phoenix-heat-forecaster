@@ -4,7 +4,7 @@ A data pipeline and forecast of how extreme heat drives electricity demand in Sa
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained and tested on past months. The Athena tables, daily automation and dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. The Athena tables, daily automation and dashboard are not built yet.
 
 ## How it fits together
 
@@ -17,7 +17,7 @@ flowchart LR
   A --> M[Forecast model]
   M --> D[Streamlit dashboard]
   classDef planned stroke-dasharray: 5 5
-  class A,M,D planned
+  class A,D planned
 ```
 
 Dashed boxes are not built yet. GitHub Actions will run the whole pipeline daily.
@@ -40,7 +40,7 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally or to S3 |
 | Store and query | AWS S3, Athena | In progress: data is in S3, Athena is waiting on an AWS account access issue |
 | Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
-| Forecast demand | LightGBM, linear regression | Trained and scored, live predictions are next |
+| Forecast demand | LightGBM, linear regression | Done, runs by hand for now |
 | Run daily | GitHub Actions | Planned |
 | Dashboard | Streamlit | Planned |
 
@@ -103,9 +103,18 @@ Every model here was given the weather forecast from that time, not the real wea
 - **The test months have been scored three times,** once for each version of the models. Changes were chosen using earlier years, not the test, but a fresh summer would be stronger proof.
 - **One test summer:** the hot-day results rest on 23 days in 2025.
 - **The 24-hour model still predicts too low on hot days,** by about 90 MWh on average.
-- **No live predictions yet:** the models are only scored on past months.
 
 For context, SRP's own day-ahead forecast misses by 162 MWh over all hours and 230 on hot days in the same period. The 24-hour model is close to that, but the two may not be made at the same time of day, so this is not a like-for-like comparison.
+
+## Live predictions
+
+One command predicts the next 24 hours and the next 7 days, and keeps every day's predictions.
+
+- **They start from SRP's own day-ahead forecasts for past hours,** not from reported demand, which has looked too low since March 2026 (see below).
+- **They come from a newer model:** the same recipe as the scored one, but trained through February 2026. The scores above belong to the tested model, not to live predictions.
+- **They cannot be scored yet,** because the reported demand to check them against is the data that looks wrong.
+
+To show how the tested model behaves, `replay` predicts the hottest week of the test period, August 2 to 8, 2025, as if it were made just before that week began. The average miss was 260 MWh, against 470 for copying the week before.
 
 ## Known data issues
 
@@ -147,6 +156,13 @@ python -m phx_heat.ml.train --validate-only
 
 # Train the final models and score them on the test months
 python -m phx_heat.ml.train
+
+# Retrain on every good month, then predict the next 7 days
+python -m phx_heat.ml.train --live
+python -m phx_heat.ml.predict
+
+# Replay the hottest week of the test period
+python -m phx_heat.ml.replay
 ```
 
 On a Mac, LightGBM also needs `brew install libomp`.

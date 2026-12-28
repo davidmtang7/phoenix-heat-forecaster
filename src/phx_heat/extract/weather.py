@@ -74,3 +74,15 @@ def fetch_past_forecasts(start: date, end: date, days_ahead: int) -> pd.DataFram
         services = pd.DataFrame({m: hourly[f"{theirs}_{m}"] for m in WEATHER_SERVICES})
         df[ours] = services.astype("float64").mean(axis=1)
     return df
+
+
+def fetch_current_forecast() -> pd.DataFrame:
+    """The latest forecast from today on, averaged over the same services."""
+    hourly = get_json(FORECAST_URL, {
+        **COMMON_PARAMS, "models": ",".join(WEATHER_SERVICES), "past_days": 1, "forecast_days": 9,
+    })["hourly"]
+    df = pd.DataFrame({"ts_utc": pd.to_datetime(hourly["time"])})
+    for theirs, ours in COLUMNS.items():
+        services = pd.DataFrame({m: hourly[f"{theirs}_{m}"] for m in WEATHER_SERVICES})
+        df[ours] = services.astype("float64").mean(axis=1)
+    return df

@@ -4,6 +4,7 @@ profile: phx_heat
 model-paths: ["models"]
 macro-paths: ["macros"]
 test-paths: ["tests"]
+seed-paths: ["seeds"]
 target-path: target
 clean-targets: ["target", "logs"]
 flags:
@@ -19,3 +20,10 @@ models:
       +materialized: view
     intermediate:
       +materialized: table
+    marts:
+      +materialized: table
+
+seeds:
+  phx_heat:
+    us_holidays:
+      +column_types: {holiday_date: date, holiday_name: varchar}

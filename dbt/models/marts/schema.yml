@@ -1,0 +1,45 @@
+version: 2
+models:
+  - name: fct_demand_features
+    description: >
+      Model inputs, one row per hour. Before training or scoring, skip rows where
+      is_suspect is true or demand_mwh is blank.
+    columns:
+      - name: ts_utc
+        data_tests: [unique, not_null]
+      - name: temp_mean_24h
+        data_tests: [not_null]
+      - name: hour_of_day
+        data_tests:
+          - in_range: {arguments: {min_value: 0, max_value: 23}}
+      - name: day_of_week
+        description: Monday is 1 and Sunday is 7.
+        data_tests:
+          - in_range: {arguments: {min_value: 1, max_value: 7}}
+      - name: is_holiday
+        data_tests: [not_null]
+      - name: is_suspect
+        data_tests: [not_null]
+
+unit_tests:
+  - name: clues_come_from_the_right_hours
+    description: Hour i has demand 1000 + i, so each lag shows exactly which hour it came from.
+    model: fct_demand_features
+    given:
+      - input: ref('int_hourly_demand_weather')
+        format: sql
+        rows: |
+          select
+            timestamp '2025-06-20 07:00:00' + i * interval '1' hour as ts_utc,
+            timestamp '2025-06-20 00:00:00' + i * interval '1' hour as ts_local,
+            case when i = 169 then null else 1000.0 + i end as demand_mwh,
+            cast(i as double) as temp_f, 0.0 as apparent_temp_f, 0.0 as rh_pct, 0.0 as ghi_wm2,
+            false as is_110f_plus, false as is_110f_day, false as is_suspect
+          from range(338) as r(i)
+      - input: ref('us_holidays')
+        rows:
+          - {holiday_date: "2025-07-04", holiday_name: Independence Day}
+    expect:
+      rows:
+        - {ts_local: "2025-07-04 00:00:00", demand_mwh: 1336, lag_24h_mwh: 1312, lag_48h_mwh: 1288, lag_168h_mwh: 1168, lag_336h_mwh: 1000, temp_mean_24h: 324.5, temp_max_24h: 336, hour_of_day: 0, day_of_week: 5, is_weekend: false, is_holiday: true}
+        - {ts_local: "2025-07-04 01:00:00", demand_mwh: 1337, lag_24h_mwh: 1313, lag_48h_mwh: 1289, lag_168h_mwh: null, lag_336h_mwh: 1001, temp_mean_24h: 325.5, temp_max_24h: 337, hour_of_day: 1, day_of_week: 5, is_weekend: false, is_holiday: true}

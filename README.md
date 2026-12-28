@@ -4,7 +4,7 @@ A data pipeline and forecast of how extreme heat drives electricity demand in Sa
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it into one hourly table, running locally on DuckDB for now. The Athena tables, forecast model and dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The Athena tables, forecast model and dashboard are not built yet.
 
 ## How it fits together
 
@@ -39,8 +39,8 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Explore the data | pandas, matplotlib | Done |
 | Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally or to S3 |
 | Store and query | AWS S3, Athena | In progress: data is in S3, Athena is waiting on an AWS account access issue |
-| Clean and test | dbt, DuckDB | In progress: clean hourly table done, model inputs are next |
-| Forecast demand | LightGBM | Planned |
+| Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
+| Forecast demand | LightGBM | Next |
 | Run daily | GitHub Actions | Planned |
 | Dashboard | Streamlit | Planned |
 
@@ -56,12 +56,20 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 
 ## How the cleaning works
 
-dbt builds one table, `int_hourly_demand_weather`, with a row for every hour.
+dbt builds a clean table, `int_hourly_demand_weather`, with a row for every hour.
 
 - **Impossible readings are blanked:** anything above 15,000 MWh, or below half the typical level of the hours around it.
 - **Gaps stay blank.** No demand values are estimated.
 - **Suspect data is labeled:** `is_suspect` marks demand from March 2026 onward (see below).
 - **Tests run on every build,** including made-up examples that check each cleaning rule.
+
+## What the model will learn from
+
+A second table, `fct_demand_features`, adds the inputs for two forecasts: the next 24 hours and the next 7 days.
+
+- **Weather:** temperature, "feels like" temperature, humidity, sunlight, and the average and highest temperature over the past 24 hours.
+- **Past demand:** the same hour 1, 2, 7 and 14 days earlier. The 7-day forecast only uses the last two, because the others would not be known yet.
+- **Calendar:** hour, day of the week, weekends and federal holidays.
 
 ## Known data issues
 

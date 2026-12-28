@@ -1,8 +1,19 @@
-# Runs on this computer with DuckDB. An Athena target comes once AWS access works.
+# "local" runs on this computer with DuckDB and is the default.
+# "athena" is ready but has never run, because AWS is blocking access to the table list.
+# See infra/athena/README.md for how to switch.
 phx_heat:
   target: local
   outputs:
     local:
       type: duckdb
       path: ../data/phx_heat.duckdb
+      threads: 4
+    athena:
+      type: athena
+      region_name: "{{ env_var('AWS_REGION', 'us-east-2') }}"
+      database: awsdatacatalog
+      schema: phx_heat
+      work_group: phx_heat
+      s3_staging_dir: "s3://{{ env_var('S3_BUCKET', 'missing-bucket') }}/athena-results/"
+      s3_data_dir: "s3://{{ env_var('S3_BUCKET', 'missing-bucket') }}/dbt/"
       threads: 4

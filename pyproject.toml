@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+athena = ["dbt-athena>=1.8,<2"] # only needed for dbt's athena target
 dev = [
   "jupyter>=1.1",
   "matplotlib>=3.9",

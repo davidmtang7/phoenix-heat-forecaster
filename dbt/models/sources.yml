@@ -7,8 +7,8 @@ sources:
       external_location: "read_parquet('../data/raw/{identifier}/*/data.parquet', hive_partitioning=true)"
     tables:
       - name: raw_eia_srp_demand
-        identifier: eia_srp_demand
+        identifier: "{{ 'eia_srp_demand' if target.type == 'duckdb' else 'raw_eia_srp_demand' }}"
         description: Hourly SRP demand and SRP's day-ahead forecast, exactly as EIA reports them.
       - name: raw_openmeteo_hourly
-        identifier: openmeteo_hourly
+        identifier: "{{ 'openmeteo_hourly' if target.type == 'duckdb' else 'raw_openmeteo_hourly' }}"
         description: Hourly weather at Sky Harbor. An hour can appear once per source_api.

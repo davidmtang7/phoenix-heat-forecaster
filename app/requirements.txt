@@ -1,0 +1,6 @@
+# Only what the dashboard needs. The pipeline has its own list in the main folder.
+streamlit>=1.40,<2
+altair>=5.4,<7
+boto3>=1.41,<2
+pandas>=2.2,<3
+pyarrow>=16

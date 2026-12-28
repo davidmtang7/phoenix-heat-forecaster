@@ -6,7 +6,7 @@ A data pipeline and forecast of how extreme heat drives electricity demand in Sa
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. GitHub Actions runs it every morning. The Athena tables and dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The forecast models are trained, tested on past months, and can predict the next 7 days. GitHub Actions runs it every morning. A dashboard shows the results, but it only runs locally for now. The Athena tables are not built yet.
 
 ## How it fits together
 
@@ -44,7 +44,7 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
 | Forecast demand | LightGBM, linear regression | Done |
 | Run daily | GitHub Actions, AWS S3 | Done |
-| Dashboard | Streamlit | Planned |
+| Dashboard | Streamlit, Altair | Built, not online yet |
 
 ## How the extractor works
 
@@ -118,6 +118,12 @@ Every morning at about 6 AM Phoenix time, GitHub Actions downloads new data, cle
 
 To show how the tested model behaves, `replay` predicts the hottest week of the test period, August 2 to 8, 2025, as if it were made just before that week began. The average miss was 260 MWh, against 470 for copying the week before.
 
+## Dashboard
+
+Five pages: the next 7 days, a replay of the hottest week of the test period, accuracy scores, how heat drives demand, and the data problems found along the way.
+
+The dashboard does no modeling. After each daily run, [export.py](src/phx_heat/export.py) writes a few small files, and the [app](app/streamlit_app.py) reads them from S3 with a key that [can only read those files](infra/dashboard/read-only-policy.json). Without a key, it reads the local copies.
+
 ## Known data issues
 
 - **SRP demand looks too low from March 2026 onward.** Reported demand falls well below SRP's own forecast, by about 1,500 MWh in a typical hour in December 2026, while demand at neighboring utility APS does not drop. This points to a reporting problem, so the period should not be used to train or test the model as is.
@@ -165,6 +171,10 @@ python -m phx_heat.ml.predict
 
 # Replay the hottest week of the test period
 python -m phx_heat.ml.replay
+
+# Write the dashboard's files, then open it
+python -m phx_heat.export
+streamlit run app/streamlit_app.py
 ```
 
 On a Mac, LightGBM also needs `brew install libomp`.

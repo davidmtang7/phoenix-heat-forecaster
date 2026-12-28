@@ -18,10 +18,12 @@ echo "== Clean and test"
 
 echo "== Predict"
 python -W ignore::DeprecationWarning -m phx_heat.ml.predict
+python -m phx_heat.export
 
 echo "== Save to S3"
 aws s3 sync data/raw "s3://$S3_BUCKET/raw" --only-show-errors \
   --exclude "*" --include "*/*dt=*/data.parquet"
 aws s3 sync data/predictions "s3://$S3_BUCKET/predictions" --only-show-errors \
   --exclude "*" --include "run_dt=*/data.parquet"
+aws s3 sync data/app "s3://$S3_BUCKET/app" --only-show-errors --exclude "*" --include "*.parquet"
 echo "Done"

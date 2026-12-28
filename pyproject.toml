@@ -18,12 +18,14 @@ dependencies = [
 [project.optional-dependencies]
 athena = ["dbt-athena>=1.8,<2"] # only needed for dbt's athena target
 dev = [
+  "altair>=5.4,<7",
   "jupyter>=1.1",
   "matplotlib>=3.9",
   "moto[s3]>=5",
   "pytest>=8",
   "responses>=0.25",
   "ruff>=0.5",
+  "streamlit>=1.40,<2",
 ]
 
 [build-system]

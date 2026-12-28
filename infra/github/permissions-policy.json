@@ -14,14 +14,19 @@
       "Resource": [
         "arn:aws:s3:::<BUCKET>/raw/*",
         "arn:aws:s3:::<BUCKET>/models/*",
-        "arn:aws:s3:::<BUCKET>/predictions/*"
+        "arn:aws:s3:::<BUCKET>/predictions/*",
+        "arn:aws:s3:::<BUCKET>/app/*"
       ]
     },
     {
       "Sid": "SaveDataAndPredictions",
       "Effect": "Allow",
       "Action": "s3:PutObject",
-      "Resource": ["arn:aws:s3:::<BUCKET>/raw/*", "arn:aws:s3:::<BUCKET>/predictions/*"]
+      "Resource": [
+        "arn:aws:s3:::<BUCKET>/raw/*",
+        "arn:aws:s3:::<BUCKET>/predictions/*",
+        "arn:aws:s3:::<BUCKET>/app/*"
+      ]
     }
   ]
 }

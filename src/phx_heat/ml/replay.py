@@ -21,7 +21,7 @@ from phx_heat.ml.features import (
 )
 from phx_heat.ml.train import MODELS_FOLDER
 
-PATH = ROOT / "data" / "predictions" / "replay.parquet"
+PATH = ROOT / "data" / "app" / "replay.parquet"
 
 
 def hottest_week(test: pd.DataFrame) -> pd.Timestamp:

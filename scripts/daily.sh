@@ -10,15 +10,7 @@ aws s3 sync "s3://$S3_BUCKET/raw" data/raw --only-show-errors \
   --exclude "*" --include "eia_srp_demand/*" --include "openmeteo_hourly/*"
 aws s3 sync "s3://$S3_BUCKET/models" data/models --only-show-errors
 
-echo "== Download new data"
-python -m phx_heat.extract.run --local --catch-up
-
-echo "== Clean and test"
-(cd dbt && dbt build)
-
-echo "== Predict"
-python -W ignore::DeprecationWarning -m phx_heat.ml.predict
-python -m phx_heat.export
+scripts/refresh.sh
 
 echo "== Save to S3"
 aws s3 sync data/raw "s3://$S3_BUCKET/raw" --only-show-errors \

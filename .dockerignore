@@ -1,0 +1,17 @@
+# Ignore everything, then allow only what the images need. Keys and data can't slip in.
+*
+!requirements.txt
+!pyproject.toml
+!src
+!dbt
+!scripts
+!app
+!docs/metrics.json
+!.streamlit/config.toml
+**/__pycache__
+**/*.egg-info
+**/.DS_Store
+dbt/target
+dbt/logs
+dbt/dbt_packages
+dbt/.user.yml

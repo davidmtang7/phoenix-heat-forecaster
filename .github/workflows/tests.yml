@@ -23,3 +23,16 @@ jobs:
       - run: pytest -q
       - name: Check that the dbt project is valid
         run: cd dbt && dbt parse
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose --profile pipeline build
+      - name: The dashboard starts and answers
+        run: docker compose up --wait --wait-timeout 90 dashboard
+      - name: The pipeline's packages and dbt project load
+        run: >-
+          docker compose run --rm pipeline
+          sh -c "python -c 'import phx_heat.ml.predict, phx_heat.export' && cd dbt && dbt parse"

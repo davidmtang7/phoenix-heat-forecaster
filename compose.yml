@@ -1,0 +1,22 @@
+# docker compose up dashboard          open http://localhost:8501
+# docker compose run --rm pipeline     download new data, clean it, predict
+services:
+  dashboard:
+    build:
+      context: .
+      target: dashboard
+    ports:
+      - "127.0.0.1:8501:8501" # only this computer can open it
+    volumes:
+      - ./data/app:/project/data/app:ro
+
+  pipeline:
+    build:
+      context: .
+      target: pipeline
+    profiles: [pipeline] # so "docker compose up" starts only the dashboard
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/project/data

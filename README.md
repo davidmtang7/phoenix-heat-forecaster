@@ -181,4 +181,13 @@ streamlit run app/streamlit_app.py
 
 On a Mac, LightGBM also needs `brew install libomp`.
 
+### Or run it with Docker
+
+Docker runs the project without installing Python, its packages or `libomp`. It uses your `data/` folder, which starts empty in a new clone, so follow the steps above once to download data and train the models. Then:
+
+```bash
+docker compose up dashboard          # open http://localhost:8501
+docker compose run --rm pipeline     # download new data, clean it and predict
+```
+
 Files are saved to `data/raw/`. The notebook reads two CSV files made by an earlier script, so run `python src/extract.py` before opening it.

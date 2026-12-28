@@ -1,4 +1,5 @@
 """Checks that no model sees anything it could not have known."""
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -9,9 +10,11 @@ from phx_heat.ml.features import (
     TEST_START,
     WEATHER,
     add_recent_day,
+    hide_unpublished_week,
     split,
     use_weather_forecast,
 )
+from phx_heat.ml.model import DemandModel
 
 
 def test_split_is_in_time_order_and_never_overlaps():
@@ -39,24 +42,59 @@ def test_unpublished_hours_use_the_day_before_yesterday():
     assert add_recent_day(df)["recent_day_mwh"].tolist() == [100, 100, 200, 200]
 
 
-def past_forecasts(hours):
+def test_last_hours_of_the_7th_day_use_two_weeks_ago():
+    df = pd.DataFrame({"hour_of_day": [21, 22], "lag_168h_mwh": 100.0, "lag_336h_mwh": 200.0})
+    assert hide_unpublished_week(df, 6)["lag_168h_mwh"].tolist() == [100, 100]
+    assert hide_unpublished_week(df, 7)["lag_168h_mwh"].tolist() == [100, 200]
+
+
+HOURS = pd.date_range("2025-05-01 07:00", periods=24 * 60, freq="h")  # 60 Phoenix days
+
+
+def forecasts(days_ahead=1):
     return pd.DataFrame({
-        "ts_utc": pd.date_range("2025-07-01", periods=hours, freq="h"), "days_ahead": 3,
-        "temperature_2m_f": [float(h) for h in range(hours)], "apparent_temperature_f": 1.0,
-        "relative_humidity_2m_pct": 2.0, "shortwave_radiation_wm2": 3.0})
+        "ts_utc": HOURS, "days_ahead": days_ahead, "temperature_2m_f": 100.0,
+        "apparent_temperature_f": 100.0, "relative_humidity_2m_pct": 20.0,
+        "shortwave_radiation_wm2": 500.0})
 
 
-def test_weather_forecast_replaces_every_real_weather_clue():
-    test = pd.DataFrame({"ts_utc": [pd.Timestamp("2025-07-02 01:00")],
-                         **{name: [-999.0] for name in WEATHER}})
-    row = use_weather_forecast(test, past_forecasts(30), days_ahead=3).iloc[0]
-    assert row[WEATHER].tolist() == [25, 1, 2, 3, 13.5, 25]
+def real_weather(temp):
+    return pd.DataFrame({"ts_utc": HOURS, "temp_f": temp, "apparent_temp_f": 100.0,
+                         "rh_pct": 20.0, "ghi_wm2": 500.0})
+
+
+def rows_at(*times):
+    return pd.DataFrame({"ts_utc": pd.to_datetime(times), **{w: -999.0 for w in WEATHER}})
+
+
+def test_weather_forecast_is_corrected_by_its_usual_miss():
+    row = use_weather_forecast(rows_at("2025-06-20 12:00"), forecasts(), real_weather(104.0), 1)
+    assert row[WEATHER].iloc[0].tolist() == pytest.approx([104, 100, 20, 500, 104, 104])
+
+
+@pytest.mark.parametrize("days_ahead", [1, 7])
+def test_correction_never_uses_days_that_had_not_finished(days_ahead):
+    """Real weather that changes after the forecast was made must not affect it."""
+    target = pd.Timestamp("2025-06-20 12:00")  # 5 AM on June 20 in Phoenix
+    first_unknown = pd.Timestamp("2025-06-20 07:00") - pd.Timedelta(f"{days_ahead}D")
+    temps = np.where(HOURS < first_unknown, 100.0, 150.0)
+    row = use_weather_forecast(rows_at(target), forecasts(days_ahead), real_weather(temps),
+                               days_ahead)
+    assert row["temp_f"].iloc[0] == pytest.approx(100)
 
 
 def test_missing_weather_forecast_is_an_error():
-    test = pd.DataFrame({"ts_utc": [pd.Timestamp("2025-07-09")], **{w: [1.0] for w in WEATHER}})
     with pytest.raises(ValueError, match="gaps"):
-        use_weather_forecast(test, past_forecasts(30), days_ahead=3)
+        use_weather_forecast(rows_at("2025-09-09"), forecasts(), real_weather(100.0), 1)
+
+
+def test_model_adds_its_predicted_change_to_the_starting_point():
+    class AlwaysPlus300:
+        def predict(self, rows):
+            return np.full(len(rows), 300.0)
+    model = DemandModel(AlwaysPlus300(), ["temp_f"], "lag_168h_mwh")
+    rows = pd.DataFrame({"temp_f": [100.0], "lag_168h_mwh": [7000.0]})
+    assert model.predict(rows).tolist() == [7300]
 
 
 def test_score_averages_misses_and_separates_hot_days():

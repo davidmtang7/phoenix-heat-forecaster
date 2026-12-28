@@ -14,8 +14,8 @@ PATH = ROOT / "data" / "raw" / "openmeteo_past_forecasts" / "data.parquet"
 
 
 def main() -> None:
-    # Two spare days before the test, because recent heat looks back 24 hours.
-    start, end = TEST_START.date() - timedelta(days=2), TEST_END.date() + timedelta(days=1)
+    # Extra days before the test, because the correction learns from the 30 days before.
+    start, end = TEST_START.date() - timedelta(days=45), TEST_END.date() + timedelta(days=1)
     df = pd.concat([fetch_past_forecasts(start, end, d) for d in DAYS_AHEAD], ignore_index=True)
     PATH.parent.mkdir(parents=True, exist_ok=True)
     df.to_parquet(PATH, index=False)

@@ -7,6 +7,7 @@ from phx_heat.extract.http import get_json
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 
 # Open-Meteo's name -> our column name, which includes the unit
 COLUMNS = {
@@ -53,3 +54,16 @@ def fetch_weather_forecast(past_days: int = 7, forecast_days: int = 8) -> pd.Dat
     return _fetch(
         FORECAST_URL, {"past_days": past_days, "forecast_days": forecast_days}, "forecast"
     )
+
+
+def fetch_past_forecasts(start: date, end: date, days_ahead: int) -> pd.DataFrame:
+    """What was forecast for each hour, days_ahead (1 to 7) days before it happened."""
+    names = {f"{theirs}_previous_day{days_ahead}": ours for theirs, ours in COLUMNS.items()}
+    hourly = get_json(PREVIOUS_RUNS_URL, {
+        **COMMON_PARAMS, "hourly": ",".join(names),
+        "start_date": str(start), "end_date": str(end),
+    })["hourly"]
+    df = pd.DataFrame({"ts_utc": pd.to_datetime(hourly["time"]), "days_ahead": days_ahead})
+    for theirs, ours in names.items():
+        df[ours] = pd.Series(hourly[theirs], dtype="float64")
+    return df

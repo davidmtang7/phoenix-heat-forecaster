@@ -1,0 +1,73 @@
+{
+  "rows": {
+    "train": 44717,
+    "validation": 8712,
+    "test": 8757
+  },
+  "test_period": [
+    "2025-03-01 00:00:00",
+    "2026-02-28 23:00:00"
+  ],
+  "simple_guesses": {
+    "copy_yesterday": {
+      "all_hours": 226.5,
+      "days_110f": 339.6
+    },
+    "copy_last_week": {
+      "all_hours": 392.4,
+      "days_110f": 600.0
+    }
+  },
+  "24_hour": {
+    "validation_mae": {
+      "lightgbm": 181.7,
+      "linear": 188.9
+    },
+    "lightgbm": {
+      "real_weather": {
+        "all_hours": 208.4,
+        "days_110f": 290.5
+      },
+      "weather_forecast": {
+        "all_hours": 251.7,
+        "days_110f": 431.0
+      }
+    },
+    "linear": {
+      "real_weather": {
+        "all_hours": 216.0,
+        "days_110f": 298.9
+      },
+      "weather_forecast": {
+        "all_hours": 249.9,
+        "days_110f": 420.5
+      }
+    }
+  },
+  "7_day": {
+    "validation_mae": {
+      "lightgbm": 259.2,
+      "linear": 260.9
+    },
+    "lightgbm": {
+      "real_weather": {
+        "all_hours": 319.2,
+        "days_110f": 392.6
+      },
+      "weather_forecast": {
+        "all_hours": 322.5,
+        "days_110f": 460.2
+      }
+    },
+    "linear": {
+      "real_weather": {
+        "all_hours": 320.8,
+        "days_110f": 419.3
+      },
+      "weather_forecast": {
+        "all_hours": 351.8,
+        "days_110f": 524.3
+      }
+    }
+  }
+}

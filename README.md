@@ -4,7 +4,7 @@ A data pipeline and forecast of how extreme heat drives electricity demand in Sa
 
 Air conditioning pushes Phoenix's electricity demand to its peak every summer, and utilities plan generation around those peaks. This project collects hourly demand and weather data, and will use them to forecast demand up to seven days ahead.
 
-**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The Athena tables, forecast model and dashboard are not built yet.
+**Status: in progress.** The extractor works, and hourly data since 2019 is stored in AWS S3. dbt cleans it and builds the model inputs, running locally on DuckDB for now. The first forecast models are trained but still need two fixes. The Athena tables, daily automation and dashboard are not built yet.
 
 ## How it fits together
 
@@ -40,7 +40,7 @@ The chart is made in [notebooks/explore.ipynb](notebooks/explore.ipynb).
 | Extract demand and weather | Python, EIA and Open-Meteo APIs | Done, saves locally or to S3 |
 | Store and query | AWS S3, Athena | In progress: data is in S3, Athena is waiting on an AWS account access issue |
 | Clean and test | dbt, DuckDB | Done locally, moves to Athena later |
-| Forecast demand | LightGBM | Next |
+| Forecast demand | LightGBM, linear regression | In progress: first results below |
 | Run daily | GitHub Actions | Planned |
 | Dashboard | Streamlit | Planned |
 
@@ -70,6 +70,29 @@ A second table, `fct_demand_features`, adds the inputs for two forecasts: the ne
 - **Weather:** temperature, "feels like" temperature, humidity, sunlight, and the average and highest temperature over the past 24 hours.
 - **Past demand:** the same hour 1, 2, 7 and 14 days earlier. The 7-day forecast only uses the last two, because the others would not be known yet.
 - **Calendar:** hour, day of the week, weekends and federal holidays.
+
+## First results
+
+These are early numbers, not final ones. The models learned from January 2019 to February 2025 and were scored on March 2025 to February 2026. The table shows the average miss on days that reached 110°F, in MWh.
+
+| | 7-day forecast | 24-hour forecast |
+|---|---|---|
+| Copy the same hour last week | 600 | 600 |
+| Copy the same hour yesterday | not known in time | 340 |
+| LightGBM, given the real weather | 393 | 291 |
+| LightGBM, given the weather forecast | 460 | 431 |
+| Linear regression, given the weather forecast | 524 | 421 |
+
+The weather forecast rows are the realistic ones, because the real weather is not known in advance. The 7-day model beats copying last week by 23%. **The 24-hour model does not beat copying yesterday yet.** All scores are in [docs/metrics.json](docs/metrics.json).
+
+**Still missing:**
+
+- **Growing demand:** the models predict too low, because demand has risen since the early training years.
+- **Mismatched weather sources:** weather forecasts made one day ahead run colder at night than the weather history the models learned from, and are not corrected yet.
+- **Late data at the end of the week:** the 7-day score assumes last week's demand is always published, but the last hour or two would not be.
+- **Live predictions:** the models are only scored on past months so far.
+
+The test months have been scored once. Any later score on the same months will say so.
 
 ## Known data issues
 
@@ -101,7 +124,13 @@ python -m phx_heat.extract.run --local --start 2019-01-01 --end 2026-12-22
 pytest
 
 # Clean the data and test the result
-cd dbt && dbt build
+(cd dbt && dbt build)
+
+# Download old weather forecasts, then train and score the models
+python -m phx_heat.extract.past_forecasts
+python -m phx_heat.ml.train
 ```
+
+On a Mac, LightGBM also needs `brew install libomp`.
 
 Files are saved to `data/raw/`. The notebook reads two CSV files made by an earlier script, so run `python src/extract.py` before opening it.

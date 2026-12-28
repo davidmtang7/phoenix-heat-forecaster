@@ -39,5 +39,6 @@ where = ["src"]
 testpaths = ["tests"]
 
 [tool.ruff]
+src = ["src", "app"] # so import order is the same with or without a local data folder
 line-length = 100
 extend-exclude = ["notebooks"]

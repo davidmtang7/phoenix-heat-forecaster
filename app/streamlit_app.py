@@ -7,8 +7,8 @@ from datetime import timedelta
 import altair as alt
 import pandas as pd
 import streamlit as st
-from charts import GUESS, INK, MODEL, MUTED, REAL, bars, finish, lines
 
+from charts import GUESS, INK, MODEL, MUTED, REAL, bars, finish, lines
 from data import load, load_metrics
 
 REPO = "https://github.com/davidmtang7/phoenix-heat-forecaster"

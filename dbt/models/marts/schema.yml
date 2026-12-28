@@ -41,5 +41,5 @@ unit_tests:
           - {holiday_date: "2025-07-04", holiday_name: Independence Day}
     expect:
       rows:
-        - {ts_local: "2025-07-04 00:00:00", demand_mwh: 1336, lag_24h_mwh: 1312, lag_48h_mwh: 1288, lag_168h_mwh: 1168, lag_336h_mwh: 1000, temp_mean_24h: 324.5, temp_max_24h: 336, hour_of_day: 0, day_of_week: 5, is_weekend: false, is_holiday: true}
-        - {ts_local: "2025-07-04 01:00:00", demand_mwh: 1337, lag_24h_mwh: 1313, lag_48h_mwh: 1289, lag_168h_mwh: null, lag_336h_mwh: 1001, temp_mean_24h: 325.5, temp_max_24h: 337, hour_of_day: 1, day_of_week: 5, is_weekend: false, is_holiday: true}
+        - {ts_local: "2025-07-04 00:00:00", demand_mwh: 1336, lag_24h_mwh: 1312, lag_48h_mwh: 1288, lag_168h_mwh: 1168, lag_336h_mwh: 1000, lag_24h_temp_f: 312, lag_168h_temp_f: 168, lag_168h_temp_mean_24h: 156.5, temp_mean_24h: 324.5, temp_max_24h: 336, hour_of_day: 0, day_of_week: 5, is_weekend: false, is_holiday: true}
+        - {ts_local: "2025-07-04 01:00:00", demand_mwh: 1337, lag_24h_mwh: 1313, lag_48h_mwh: 1289, lag_168h_mwh: null, lag_336h_mwh: 1001, lag_24h_temp_f: 313, lag_168h_temp_f: 169, lag_168h_temp_mean_24h: 157.5, temp_mean_24h: 325.5, temp_max_24h: 337, hour_of_day: 1, day_of_week: 5, is_weekend: false, is_holiday: true}

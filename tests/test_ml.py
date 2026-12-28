@@ -9,12 +9,13 @@ from phx_heat.ml.features import (
     TEST_END,
     TEST_START,
     WEATHER,
-    add_recent_day,
-    hide_unpublished_week,
+    add_temp_change,
+    set_starting_point,
     split,
     use_weather_forecast,
 )
 from phx_heat.ml.model import DemandModel
+from phx_heat.ml.train import recent_years_count_more
 
 
 def test_split_is_in_time_order_and_never_overlaps():
@@ -28,7 +29,7 @@ def test_split_is_in_time_order_and_never_overlaps():
 
 def test_7_day_model_never_uses_demand_from_the_last_week():
     demand = [f for f in FEATURES["7_day"] if f.endswith("_mwh")]
-    assert demand == ["lag_168h_mwh", "lag_336h_mwh"]
+    assert demand == ["start_mwh", "lag_336h_mwh"]
 
 
 @pytest.mark.parametrize("features", FEATURES.values())
@@ -36,16 +37,34 @@ def test_the_answer_and_row_labels_are_never_clues(features):
     assert not {"demand_mwh", "is_suspect", "is_110f_plus", "is_110f_day"} & set(features)
 
 
-def test_unpublished_hours_use_the_day_before_yesterday():
-    df = pd.DataFrame({"hour_of_day": [0, 21, 22, 23], "lag_24h_mwh": 100.0,
-                       "lag_48h_mwh": 200.0})
-    assert add_recent_day(df)["recent_day_mwh"].tolist() == [100, 100, 200, 200]
+def past_readings():
+    """Each value shows how many hours back it came from."""
+    lags = {f"lag_{h}h_{name}": float(h) for h in (24, 48, 168, 336)
+            for name in ("mwh", "temp_f", "temp_mean_24h")}
+    return pd.DataFrame({"hour_of_day": [0, 21, 22, 23], **lags})
 
 
-def test_last_hours_of_the_7th_day_use_two_weeks_ago():
-    df = pd.DataFrame({"hour_of_day": [21, 22], "lag_168h_mwh": 100.0, "lag_336h_mwh": 200.0})
-    assert hide_unpublished_week(df, 6)["lag_168h_mwh"].tolist() == [100, 100]
-    assert hide_unpublished_week(df, 7)["lag_168h_mwh"].tolist() == [100, 200]
+@pytest.mark.parametrize("forecast, days_ahead, expected", [
+    ("24_hour", 1, [24, 24, 48, 48]),
+    ("7_day", 1, [168, 168, 168, 168]),
+    ("7_day", 7, [168, 168, 336, 336]),
+])
+def test_starting_point_is_always_published_in_time(forecast, days_ahead, expected):
+    rows = set_starting_point(past_readings(), forecast, days_ahead)
+    for name in ("start_mwh", "start_temp_f", "start_temp_mean_24h"):
+        assert rows[name].tolist() == expected
+
+
+def test_temp_change_uses_the_weather_the_model_was_given():
+    rows = pd.DataFrame({"temp_f": [108.0], "start_temp_f": [100.0],
+                         "temp_mean_24h": [95.0], "start_temp_mean_24h": [97.0]})
+    changed = add_temp_change(rows).iloc[0]
+    assert (changed["temp_change_f"], changed["temp_mean_change_f"]) == (8, -2)
+
+
+def test_an_hour_from_a_year_ago_counts_half():
+    rows = pd.DataFrame({"ts_local": pd.to_datetime(["2024-01-01", "2024-12-31"])})
+    assert recent_years_count_more(rows).tolist() == [0.5, 1]
 
 
 HOURS = pd.date_range("2025-05-01 07:00", periods=24 * 60, freq="h")  # 60 Phoenix days
@@ -92,8 +111,8 @@ def test_model_adds_its_predicted_change_to_the_starting_point():
     class AlwaysPlus300:
         def predict(self, rows):
             return np.full(len(rows), 300.0)
-    model = DemandModel(AlwaysPlus300(), ["temp_f"], "lag_168h_mwh")
-    rows = pd.DataFrame({"temp_f": [100.0], "lag_168h_mwh": [7000.0]})
+    model = DemandModel(AlwaysPlus300(), ["temp_f"])
+    rows = pd.DataFrame({"temp_f": [100.0], "start_mwh": [7000.0]})
     assert model.predict(rows).tolist() == [7300]
 
 

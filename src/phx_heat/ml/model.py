@@ -7,10 +7,9 @@ import pandas as pd
 
 @dataclass
 class DemandModel:
-    """A fitted model, plus the past reading its predicted change is added to."""
+    """A fitted model that predicts the change in demand from the starting point."""
     model: object
     features: list[str]
-    starting_point: str
 
     def predict(self, rows: pd.DataFrame) -> np.ndarray:
-        return rows[self.starting_point].to_numpy() + self.model.predict(rows[self.features])
+        return rows["start_mwh"].to_numpy() + self.model.predict(rows[self.features])

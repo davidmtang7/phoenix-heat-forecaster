@@ -17,34 +17,42 @@ UTC_TO_PHOENIX = pd.Timedelta("-7h")
 
 WEATHER = ["temp_f", "apparent_temp_f", "rh_pct", "ghi_wm2", "temp_mean_24h", "temp_max_24h"]
 CALENDAR = ["hour_of_day", "day_of_week", "is_weekend", "is_holiday"]
+TEMP_CHANGE = ["temp_change_f", "temp_mean_change_f"]
 FEATURES = {
-    "24_hour": WEATHER + CALENDAR
-    + ["recent_day_mwh", "lag_48h_mwh", "lag_168h_mwh", "lag_336h_mwh"],
+    "24_hour": WEATHER + CALENDAR + TEMP_CHANGE
+    + ["start_mwh", "lag_48h_mwh", "lag_168h_mwh", "lag_336h_mwh"],
     # Demand from 1 or 2 days earlier would not be known yet for most of the week ahead.
-    "7_day": WEATHER + CALENDAR + ["lag_168h_mwh", "lag_336h_mwh"],
+    "7_day": WEATHER + CALENDAR + TEMP_CHANGE + ["start_mwh", "lag_336h_mwh"],
 }
 
-# Demand has grown since 2019, so the models predict the change from a recent reading
-# (such as "300 more than last week") instead of the full amount.
-STARTING_POINT = {"24_hour": "recent_day_mwh", "7_day": "lag_168h_mwh"}
-
-# The 24-hour prediction is made just after midnight. EIA publishes 1 to 2 hours late, so
-# yesterday's demand is still missing for the last hours of the day.
+# Predictions are made just after midnight. EIA publishes 1 to 2 hours late, so the last
+# hours of the day before are still missing.
 FIRST_UNPUBLISHED_HOUR = 22
 
 
-def add_recent_day(df: pd.DataFrame) -> pd.DataFrame:
-    """Yesterday's demand at the same hour, or the day before's if not published yet."""
-    published = df["hour_of_day"] < FIRST_UNPUBLISHED_HOUR
-    return df.assign(recent_day_mwh=df["lag_24h_mwh"].where(published, df["lag_48h_mwh"]))
+def set_starting_point(df: pd.DataFrame, forecast: str, days_ahead: int = 1) -> pd.DataFrame:
+    """Add the past reading each prediction starts from, and how hot it was at that hour.
+
+    Demand has grown since 2019, so the models predict the change from this reading (such as
+    "300 more than last week") instead of the full amount. The 24-hour forecast starts from
+    yesterday and the 7-day forecast from last week, or one step further back for hours that
+    would not be published yet.
+    """
+    late = df["hour_of_day"] >= FIRST_UNPUBLISHED_HOUR
+    if forecast == "24_hour":
+        usual, fallback, use_fallback = "24h", "48h", late
+    else:
+        usual, fallback, use_fallback = "168h", "336h", late & (days_ahead == 7)
+    return df.assign(**{
+        f"start_{name}": df[f"lag_{usual}_{name}"].mask(use_fallback, df[f"lag_{fallback}_{name}"])
+        for name in ["mwh", "temp_f", "temp_mean_24h"]
+    })
 
 
-def hide_unpublished_week(df: pd.DataFrame, days_ahead: int) -> pd.DataFrame:
-    """On the 7th day ahead, last week's final hours are not published yet either."""
-    if days_ahead < 7:
-        return df
-    published = df["hour_of_day"] < FIRST_UNPUBLISHED_HOUR
-    return df.assign(lag_168h_mwh=df["lag_168h_mwh"].where(published, df["lag_336h_mwh"]))
+def add_temp_change(df: pd.DataFrame) -> pd.DataFrame:
+    """How much hotter it is than at the starting point. Call after choosing the weather."""
+    return df.assign(temp_change_f=df["temp_f"] - df["start_temp_f"],
+                     temp_mean_change_f=df["temp_mean_24h"] - df["start_temp_mean_24h"])
 
 
 def load_weather() -> pd.DataFrame:
@@ -66,7 +74,7 @@ def load_table() -> pd.DataFrame:
         """).df()
     flags = ["is_weekend", "is_holiday"]
     df[flags] = df[flags].astype(int)
-    return add_recent_day(df)
+    return df
 
 
 def split(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:

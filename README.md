@@ -63,44 +63,49 @@ dbt builds a clean table, `int_hourly_demand_weather`, with a row for every hour
 - **Suspect data is labeled:** `is_suspect` marks demand from March 2026 onward (see below).
 - **Tests run on every build,** including made-up examples that check each cleaning rule.
 
-## What the model will learn from
+## What the model learns from
 
-A second table, `fct_demand_features`, adds the inputs for two forecasts: the next 24 hours and the next 7 days.
+A second table, `fct_demand_features`, holds the inputs for two forecasts: the next 24 hours and the next 7 days. Each model predicts how much demand will change from a starting point: the same hour yesterday for the 24-hour forecast, and the same hour last week for the 7-day one.
 
 - **Weather:** temperature, "feels like" temperature, humidity, sunlight, and the average and highest temperature over the past 24 hours.
+- **Temperature change:** how much hotter or cooler it is than at the starting point. This was the most useful input added.
 - **Past demand:** the same hour 1, 2, 7 and 14 days earlier. The 7-day forecast only uses the last two, because the others would not be known yet.
 - **Calendar:** hour, day of the week, weekends and federal holidays.
 
-## Results so far
+## Results
 
-The models learned from January 2019 to February 2025 and were scored on March 2025 to February 2026. The table shows the average miss on the 23 days that reached 110°F, in MWh.
+The models learned from January 2019 to February 2025 and were scored on March 2025 to February 2026. The table shows the average miss in MWh. The hot days are the 23 that reached 110°F.
 
-| | 7-day forecast | 24-hour forecast |
+| | All hours | Hot days |
 |---|---|---|
-| Copy the same hour last week | 604 | 600 |
-| Copy the same hour yesterday | not known in time | 340 |
-| **LightGBM, given the weather forecast** | **435** | **300** |
-| Linear regression, given the weather forecast | 516 | 330 |
-| LightGBM, given the real weather | 356 | 287 |
+| **7 days ahead** | | |
+| Copy the same hour last week | 392 | 598 |
+| Linear regression | 318 | 461 |
+| **LightGBM** | **208** | **252** |
+| **24 hours ahead** | | |
+| Copy the same hour yesterday | 227 | 340 |
+| Linear regression | 210 | 310 |
+| **LightGBM** | **148** | **222** |
 
-- **7 days ahead:** 28% less error than copying last week.
-- **24 hours ahead:** 12% less error than copying yesterday, and 50% less than copying last week.
+- **7 days ahead:** 58% less error on hot days than copying last week.
+- **24 hours ahead:** 35% less error on hot days than copying yesterday.
 
-The weather forecast rows are the realistic ones, because the real weather is not known in advance. All scores are in [docs/metrics.json](docs/metrics.json).
+Every model here was given the weather forecast from that time, not the real weather, because the real weather is not known in advance. All scores, including the real-weather ones, are in [docs/metrics.json](docs/metrics.json).
 
 **How the scores are kept fair:**
 
 - The test months come after every month used for training.
-- Each model only sees demand that EIA would have published by then.
-- Weather forecasts are corrected by their average miss over the previous 30 days, using only days that had already finished.
+- Each model only sees demand that EIA would have published by then. Replacing everything after the forecast time with random numbers did not change the predictions.
+- Weather forecasts average three weather services, and are corrected by their average miss over the previous 30 days, using only days that had already finished.
 
 **Limits:**
 
-- **The test months have been scored twice.** The first run led to two fixes, for growing demand and mismatched weather sources. Both were chosen using the validation year (March 2024 to February 2025), not the test.
-- **The models still predict too low on hot days,** because demand keeps growing.
-- **SRP's own day-ahead forecast is more accurate:** its average miss on these days is 230 MWh.
-- **One test summer:** the 110°F results rest on 23 days in 2025.
+- **The test months have been scored three times,** once for each version of the models. Changes were chosen using earlier years, not the test, but a fresh summer would be stronger proof.
+- **One test summer:** the hot-day results rest on 23 days in 2025.
+- **The 24-hour model still predicts too low on hot days,** by about 90 MWh on average.
 - **No live predictions yet:** the models are only scored on past months.
+
+For context, SRP's own day-ahead forecast misses by 162 MWh over all hours and 230 on hot days in the same period. The 24-hour model is close to that, but the two may not be made at the same time of day, so this is not a like-for-like comparison.
 
 ## Known data issues
 
@@ -134,8 +139,13 @@ pytest
 # Clean the data and test the result
 (cd dbt && dbt build)
 
-# Download old weather forecasts, then train and score the models
+# Download old weather forecasts
 python -m phx_heat.extract.past_forecasts
+
+# Compare model ideas on the validation year, without scoring the test
+python -m phx_heat.ml.train --validate-only
+
+# Train the final models and score them on the test months
 python -m phx_heat.ml.train
 ```
 

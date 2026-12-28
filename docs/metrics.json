@@ -1,85 +1,130 @@
 {
-  "rows": {
-    "train": 44717,
-    "validation": 8712,
-    "test": 8756
-  },
-  "test_period": [
-    "2025-03-01 00:00:00",
-    "2026-02-28 23:00:00"
-  ],
-  "times_test_was_scored": 2,
-  "simple_guesses": {
-    "copy_yesterday": {
-      "all_hours": 226.5,
-      "days_110f": 339.6
-    },
-    "copy_last_week": {
-      "all_hours": 393.2,
-      "days_110f": 604.2
-    }
-  },
-  "24_hour": {
-    "validation_real_weather": {
+  "times_test_was_scored": 3,
+  "validation": {
+    "24_hour": {
+      "hours": 8520,
+      "copy_last_week": {
+        "all_hours": 353.3,
+        "days_110f": 420.4
+      },
+      "copy_starting_point": {
+        "all_hours": 205.6,
+        "days_110f": 266.2
+      },
       "lightgbm": {
-        "all_hours": 170.9,
-        "days_110f": 259.4
+        "real_weather": {
+          "all_hours": 129.7,
+          "days_110f": 171.1
+        },
+        "weather_forecast": {
+          "all_hours": 140.0,
+          "days_110f": 189.2
+        }
       },
       "linear": {
-        "all_hours": 186.7,
-        "days_110f": 277.9
+        "real_weather": {
+          "all_hours": 182.5,
+          "days_110f": 262.1
+        },
+        "weather_forecast": {
+          "all_hours": 191.1,
+          "days_110f": 284.0
+        }
       }
     },
-    "lightgbm": {
-      "real_weather": {
-        "all_hours": 187.1,
-        "days_110f": 287.2
+    "7_day": {
+      "hours": 8520,
+      "copy_last_week": {
+        "all_hours": 353.3,
+        "days_110f": 420.4
       },
-      "weather_forecast": {
-        "all_hours": 193.3,
-        "days_110f": 299.5
-      }
-    },
-    "linear": {
-      "real_weather": {
-        "all_hours": 211.9,
-        "days_110f": 297.7
+      "copy_starting_point": {
+        "all_hours": 353.9,
+        "days_110f": 421.5
       },
-      "weather_forecast": {
-        "all_hours": 219.2,
-        "days_110f": 329.5
+      "lightgbm": {
+        "real_weather": {
+          "all_hours": 160.4,
+          "days_110f": 233.5
+        },
+        "weather_forecast": {
+          "all_hours": 179.6,
+          "days_110f": 231.6
+        }
+      },
+      "linear": {
+        "real_weather": {
+          "all_hours": 253.5,
+          "days_110f": 356.2
+        },
+        "weather_forecast": {
+          "all_hours": 267.6,
+          "days_110f": 396.3
+        }
       }
     }
   },
-  "7_day": {
-    "validation_real_weather": {
+  "test": {
+    "24_hour": {
+      "hours": 8755,
+      "copy_last_week": {
+        "all_hours": 392.2,
+        "days_110f": 597.8
+      },
+      "copy_starting_point": {
+        "all_hours": 226.5,
+        "days_110f": 340.0
+      },
       "lightgbm": {
-        "all_hours": 233.2,
-        "days_110f": 320.6
+        "real_weather": {
+          "all_hours": 139.2,
+          "days_110f": 200.4
+        },
+        "weather_forecast": {
+          "all_hours": 147.7,
+          "days_110f": 221.6
+        }
       },
       "linear": {
-        "all_hours": 261.1,
-        "days_110f": 367.2
+        "real_weather": {
+          "all_hours": 201.6,
+          "days_110f": 282.9
+        },
+        "weather_forecast": {
+          "all_hours": 209.5,
+          "days_110f": 310.1
+        }
       }
     },
-    "lightgbm": {
-      "real_weather": {
-        "all_hours": 290.6,
-        "days_110f": 356.3
+    "7_day": {
+      "hours": 8755,
+      "copy_last_week": {
+        "all_hours": 392.2,
+        "days_110f": 597.8
       },
-      "weather_forecast": {
-        "all_hours": 313.5,
-        "days_110f": 434.8
-      }
-    },
-    "linear": {
-      "real_weather": {
-        "all_hours": 320.3,
-        "days_110f": 420.6
+      "copy_starting_point": {
+        "all_hours": 393.0,
+        "days_110f": 602.0
       },
-      "weather_forecast": {
-        "all_hours": 345.1,
-        "days_110f": 516.1
+      "lightgbm": {
+        "real_weather": {
+          "all_hours": 192.1,
+          "days_110f": 192.1
+        },
+        "weather_forecast": {
+          "all_hours": 208.3,
+          "days_110f": 251.8
+        }
+      },
+      "linear": {
+        "real_weather": {
+          "all_hours": 307.3,
+          "days_110f": 397.9
+        },
+        "weather_forecast": {
+          "all_hours": 318.2,
+          "days_110f": 461.5
+        }
       }
     }
   }

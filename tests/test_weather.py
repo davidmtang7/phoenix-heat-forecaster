@@ -37,3 +37,13 @@ def test_future_hours_are_never_saved_as_observed():
                          datetime(2025, 7, 1, 5, 30))
     assert df["ts_utc"].max() == pd.Timestamp("2025-07-01 05:00")
     assert len(df) == 12  # hours 0 to 5, from each source
+
+
+@responses.activate
+def test_past_forecasts_average_the_weather_services():
+    hourly = {"time": ["2025-07-01T00:00"]}
+    for value, service in zip([100, 104, 108], weather.WEATHER_SERVICES, strict=True):
+        hourly |= {f"{name}_previous_day3_{service}": [value] for name in weather.COLUMNS}
+    responses.get(weather.PREVIOUS_RUNS_URL, json={"hourly": hourly})
+    df = weather.fetch_past_forecasts(date(2025, 7, 1), date(2025, 7, 1), days_ahead=3)
+    assert df["temperature_2m_f"].tolist() == [104]

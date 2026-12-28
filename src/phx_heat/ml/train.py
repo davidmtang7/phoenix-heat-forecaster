@@ -1,7 +1,9 @@
 """Train the demand models and score them on the test months.
 
+    python -m phx_heat.ml.train --validate-only   (compare ideas, never scores the test)
     python -m phx_heat.ml.train
 """
+import argparse
 import json
 
 import joblib
@@ -19,11 +21,11 @@ from phx_heat.ml.evaluate import score
 from phx_heat.ml.features import (
     DAYS_AHEAD,
     FEATURES,
-    STARTING_POINT,
     TARGET,
-    hide_unpublished_week,
+    add_temp_change,
     load_table,
     load_weather,
+    set_starting_point,
     split,
     use_weather_forecast,
 )
@@ -33,7 +35,8 @@ MODELS_FOLDER = ROOT / "data" / "models"
 METRICS_FILE = ROOT / "docs" / "metrics.json"
 
 LIGHTGBM_SETTINGS = {
-    "objective": "regression", "learning_rate": 0.03, "num_leaves": 63,
+    # "quantile" at 0.6 treats predicting too low as 1.5 times worse than too high.
+    "objective": "quantile", "alpha": 0.6, "learning_rate": 0.03, "num_leaves": 63,
     "min_child_samples": 50, "subsample": 0.8, "subsample_freq": 1, "colsample_bytree": 0.8,
     "random_state": 42, "n_jobs": 4, "deterministic": True, "force_row_wise": True,
     "verbose": -1,
@@ -57,71 +60,90 @@ def linear_model(features: list[str]):
     )
 
 
-def fit_models(train: pd.DataFrame, validation: pd.DataFrame, features: list[str],
-               starting_point: str) -> tuple[dict[str, DemandModel], dict[str, dict]]:
-    """Compare on validation, then refit on train and validation together."""
-    def change(rows):
-        return rows[TARGET] - rows[starting_point]
+def recent_years_count_more(rows: pd.DataFrame) -> pd.Series:
+    """An hour one year older than the newest counts half as much."""
+    age_in_days = (rows["ts_local"].max() - rows["ts_local"]).dt.days
+    return 0.5 ** (age_in_days / 365)
 
-    train = train.dropna(subset=[starting_point])
-    validation = validation.dropna(subset=[starting_point])
-    trees = lgb.LGBMRegressor(n_estimators=3000, **LIGHTGBM_SETTINGS)
-    trees.fit(train[features], change(train),
-              eval_set=[(validation[features], change(validation))], eval_metric="l1",
-              callbacks=[lgb.early_stopping(100, verbose=False)])
-    linear = linear_model(features).fit(train[features], change(train))
-    validation_scores = {
-        name: score([DemandModel(model, features, starting_point).predict(validation)], validation)
-        for name, model in (("lightgbm", trees), ("linear", linear))
-    }
 
-    both = pd.concat([train, validation])
-    final_trees = lgb.LGBMRegressor(n_estimators=trees.best_iteration_, **LIGHTGBM_SETTINGS)
-    final = {
-        "lightgbm": final_trees.fit(both[features], change(both)),
-        "linear": linear_model(features).fit(both[features], change(both)),
+def change(rows: pd.DataFrame) -> pd.Series:
+    return rows[TARGET] - rows["start_mwh"]
+
+
+def fit_trees(rows: pd.DataFrame, features: list[str], n_estimators: int,
+              **early_stopping) -> lgb.LGBMRegressor:
+    return lgb.LGBMRegressor(n_estimators=n_estimators, **LIGHTGBM_SETTINGS).fit(
+        rows[features], change(rows), sample_weight=recent_years_count_more(rows),
+        **early_stopping)
+
+
+def evaluate(models: dict[str, DemandModel], rows: pd.DataFrame, forecast: str,
+             past_forecasts: pd.DataFrame, real_weather: pd.DataFrame) -> dict:
+    """Score every model and simple guess on the same hours, with both kinds of weather."""
+    rows = rows.dropna(subset=["lag_24h_mwh", "lag_48h_mwh", "lag_168h_mwh", "lag_336h_mwh"])
+    days = [1] if forecast == "24_hour" else DAYS_AHEAD
+    known = {d: set_starting_point(rows, forecast, d) for d in days}
+    results = {
+        "hours": len(rows),
+        "copy_last_week": score([rows["lag_168h_mwh"]], rows),
+        "copy_starting_point": score([k["start_mwh"] for k in known.values()], rows),
     }
-    return ({name: DemandModel(model, features, starting_point) for name, model in final.items()},
-            validation_scores)
+    for name, model in models.items():
+        results[name] = {
+            "real_weather": score(
+                [model.predict(add_temp_change(k)) for k in known.values()], rows),
+            "weather_forecast": score(
+                [model.predict(add_temp_change(
+                    use_weather_forecast(k, past_forecasts, real_weather, d)))
+                 for d, k in known.items()], rows),
+        }
+    return results
 
 
 def main() -> None:
-    train, validation, test = split(load_table())
-    # Every method is scored on the same hours, so both simple guesses must always exist.
-    test = test.dropna(subset=["recent_day_mwh", "lag_168h_mwh", "lag_336h_mwh"])
-    past_forecasts, real_weather = pd.read_parquet(PAST_FORECASTS), load_weather()
-    MODELS_FOLDER.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--validate-only", action="store_true",
+                        help="compare ideas on the validation year without scoring the test")
+    args = parser.parse_args()
 
-    # What each forecast could have known, for each number of days ahead it covers.
-    known = {
-        "24_hour": {1: test},
-        "7_day": {d: hide_unpublished_week(test, d) for d in DAYS_AHEAD},
-    }
-    results = {
-        "rows": {"train": len(train), "validation": len(validation), "test": len(test)},
-        "test_period": [str(test["ts_local"].min()), str(test["ts_local"].max())],
-        "times_test_was_scored": 2,
-        "simple_guesses": {
-            "copy_yesterday": score([test["recent_day_mwh"]], test),
-            "copy_last_week": score(
-                [rows["lag_168h_mwh"] for rows in known["7_day"].values()], test),
-        },
-    }
+    train, validation, test = split(load_table())
+    weather = pd.read_parquet(PAST_FORECASTS), load_weather()
+    MODELS_FOLDER.mkdir(parents=True, exist_ok=True)
+    results = {"times_test_was_scored": 3, "validation": {}, "test": {}}
+
     for forecast, features in FEATURES.items():
-        models, validation_scores = fit_models(train, validation, features,
-                                               STARTING_POINT[forecast])
-        with_forecast = [use_weather_forecast(rows, past_forecasts, real_weather, days)
-                         for days, rows in known[forecast].items()]
-        results[forecast] = {"validation_real_weather": validation_scores}
-        for name, model in models.items():
+        def prepare(rows, forecast=forecast):
+            return add_temp_change(set_starting_point(rows, forecast)).dropna(subset=["start_mwh"])
+
+        learn, compare = prepare(train), prepare(validation)
+        trees = fit_trees(learn, features, 3000,
+                          eval_set=[(compare[features], change(compare))], eval_metric="l1",
+                          callbacks=[lgb.early_stopping(100, verbose=False)])
+        candidates = {
+            "lightgbm": DemandModel(trees, features),
+            "linear": DemandModel(linear_model(features).fit(learn[features], change(learn)),
+                                  features),
+        }
+        results["validation"][forecast] = evaluate(candidates, validation, forecast, *weather)
+        if args.validate_only:
+            continue
+
+        # Refit on every month before the test, then score the test.
+        both = pd.concat([learn, compare])
+        final = {
+            "lightgbm": DemandModel(fit_trees(both, features, trees.best_iteration_), features),
+            "linear": DemandModel(linear_model(features).fit(both[features], change(both)),
+                                  features),
+        }
+        results["test"][forecast] = evaluate(final, test, forecast, *weather)
+        for name, model in final.items():
             joblib.dump(model, MODELS_FOLDER / f"{forecast}_{name}.joblib")
-            results[forecast][name] = {
-                "real_weather": score(
-                    [model.predict(rows) for rows in known[forecast].values()], test),
-                "weather_forecast": score([model.predict(rows) for rows in with_forecast], test),
-            }
+
+    if args.validate_only:
+        print(json.dumps(results["validation"], indent=2))
+        return
     METRICS_FILE.write_text(json.dumps(results, indent=2) + "\n")
-    print(json.dumps(results, indent=2))
+    print(json.dumps(results["test"], indent=2))
 
 
 if __name__ == "__main__":

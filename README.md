@@ -120,9 +120,11 @@ Every morning at about 6 AM Phoenix time, GitHub Actions downloads new data, cle
 
 To show how the tested model behaves, `replay` predicts the hottest week of the test period, August 2 to 8, 2025, as if it were made just before that week began. The average miss was 260 MWh, against 470 for copying the week before.
 
+The dashboard also shows the last 7 days: the newest saved 7-day forecast whose hours have all been reported, next to reported demand and the same hour the week before. It moves forward with each daily run. It is not an accuracy score, because that reported demand looks too low.
+
 ## Dashboard
 
-[Live here](https://phoenix-heat-forecaster.streamlit.app). Five pages: the next 7 days, a replay of the hottest week of the test period, accuracy scores, how heat drives demand, and the data problems found along the way.
+[Live here](https://phoenix-heat-forecaster.streamlit.app). Five pages: the next 7 days, a replay of the last 7 days or of the hottest week of the test period, accuracy scores, how heat drives demand, and the data problems found along the way.
 
 The dashboard does no modeling. After each daily run, [export.py](src/phx_heat/export.py) writes a few small files, and the [app](app/streamlit_app.py) reads them from S3 with a key that [can only read those files](infra/dashboard/read-only-policy.json). Without a key, it reads the local copies.
 

@@ -5,10 +5,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${S3_BUCKET:?is missing}"
 
-echo "== Get past data and models"
+echo "== Get past data, models and predictions"
 aws s3 sync "s3://$S3_BUCKET/raw" data/raw --only-show-errors \
   --exclude "*" --include "eia_srp_demand/*" --include "openmeteo_hourly/*"
 aws s3 sync "s3://$S3_BUCKET/models" data/models --only-show-errors
+aws s3 sync "s3://$S3_BUCKET/predictions" data/predictions --only-show-errors \
+  --exclude "*" --include "run_dt=*/data.parquet"
 
 scripts/refresh.sh
 

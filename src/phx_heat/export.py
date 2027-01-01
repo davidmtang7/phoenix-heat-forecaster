@@ -40,15 +40,44 @@ DATA_CHECK = """
     order by 1
 """
 
+REPORTED = """
+    select ts_utc, demand_mwh, temp_f from int_hourly_demand_weather order by ts_utc
+"""
 
-def newest_predictions() -> pd.DataFrame:
-    return pd.read_parquet(max(PREDICTIONS_FOLDER.glob("run_dt=*")) / "data.parquet")
+
+def saved_predictions() -> list[pd.DataFrame]:
+    """Every day's saved predictions, oldest first."""
+    return [pd.read_parquet(folder / "data.parquet")
+            for folder in sorted(PREDICTIONS_FOLDER.glob("run_dt=*"))]
+
+
+def last_week(runs: list[pd.DataFrame], reported: pd.DataFrame) -> pd.DataFrame:
+    """The newest saved 7-day forecast whose hours have all been reported, next to the reports.
+
+    Until a full week has passed since the first saved forecast, this is that first forecast
+    with only the hours reported so far.
+    """
+    newest = reported.loc[reported["demand_mwh"].notna(), "ts_utc"].max()
+    weeks = [run[run["forecast"] == "7_day"] for run in runs]
+    finished = [week for week in weeks if week["ts_utc"].max() <= newest]
+    week = finished[-1] if finished else weeks[0]
+    week = week[week["ts_utc"] <= newest].rename(columns={"temp_f": "forecast_temp_f"})
+    known = reported.set_index("ts_utc")
+    week_before = known["demand_mwh"].reindex(week["ts_utc"] - pd.Timedelta("168h"))
+    return week.assign(
+        demand_mwh=known["demand_mwh"].reindex(week["ts_utc"]).to_numpy(),
+        temp_f=known["temp_f"].reindex(week["ts_utc"]).to_numpy(),
+        lag_168h_mwh=week_before.to_numpy(),
+    )[["ts_utc", "ts_local", "run_ts_utc", "demand_mwh", "predicted_mwh", "lag_168h_mwh",
+       "temp_f", "forecast_temp_f"]].reset_index(drop=True)
 
 
 def main() -> None:
+    runs = saved_predictions()
     with duckdb.connect(str(DATABASE), read_only=True) as db:
         tables = {
-            "forecast": newest_predictions(),
+            "forecast": runs[-1],
+            "last_week": last_week(runs, db.sql(REPORTED).df()),
             "heat_curve": db.sql(HEAT_CURVE).df(),
             "data_check": db.sql(DATA_CHECK).df(),
         }

@@ -67,13 +67,47 @@ def next_week() -> None:
 
 
 def replay() -> None:
-    st.title("Replay: the hottest week of summer 2025")
+    st.title("Replay: predictions next to what happened")
+    choice = st.segmented_control("Week", ["Last 7 days", "August 2025 heat wave"],
+                                  default="Last 7 days", required=True,
+                                  label_visibility="collapsed")
+    if choice == "Last 7 days":
+        replay_last_week()
+    else:
+        replay_heat_wave()
+
+
+def replay_last_week() -> None:
+    week = load("last_week")
+    if week.empty:
+        st.info("No saved forecast has any reported demand to compare with yet.", icon="ℹ️")
+        return
+    made = week["run_ts_utc"].iloc[0] - timedelta(hours=7)
+    st.write(f"The 7-day forecast saved on {when(made)}, next to the demand reported since then. "
+             "It moves forward with each daily run.")
+    if len(week) < 168:
+        st.info(f"Forecasts have only been saved since {made:%B} {made.day}, {made.year}, so this "
+                f"shows the first {len(week)} of 168 hours.", icon="ℹ️")
+    st.warning("**The misses below don't show how accurate the model is.** SRP's reported demand "
+               "has looked too low since March 2026, and the model doesn't start from it. Much of "
+               "the gap may come from the reports. See *Data problems*.", icon="⚠️")
+    compare(week, "Reported demand")
+
+
+def replay_heat_wave() -> None:
     st.write("What the model would have predicted just before August 2-8, 2025, next to what "
              "really happened. It only gets the weather forecasts and demand that were "
              "available at the time.")
-    week = load("replay")
-    miss = (week["predicted_mwh"] - week["demand_mwh"]).abs().mean()
-    guess_miss = (week["lag_168h_mwh"] - week["demand_mwh"]).abs().mean()
+    compare(load("replay"), "Real demand")
+    st.caption("This week was chosen because it had the hottest daily highs in the test period, "
+               "not because of how well the model did.")
+
+
+def compare(week: pd.DataFrame, demand_name: str) -> None:
+    """The model and the week before, next to demand."""
+    both = week.dropna(subset=["demand_mwh", "lag_168h_mwh"])  # score both on the same hours
+    miss = (both["predicted_mwh"] - both["demand_mwh"]).abs().mean()
+    guess_miss = (both["lag_168h_mwh"] - both["demand_mwh"]).abs().mean()
     a, b, c = st.columns(3)
     a.metric("Model's average miss", f"{miss:,.0f} MWh")
     b.metric("Copying the week before", f"{guess_miss:,.0f} MWh")
@@ -81,22 +115,28 @@ def replay() -> None:
 
     st.subheader("Demand")
     show(lines(week, "ts_local", {
-        "demand_mwh": ("Real demand", REAL), "predicted_mwh": ("Model", MODEL),
+        "demand_mwh": (demand_name, REAL), "predicted_mwh": ("Model", MODEL),
         "lag_168h_mwh": ("Same hour the week before", GUESS)},
         "MWh per hour", DAY_AXIS, HOUR_FORMAT, 380))
+
+    day = week["ts_local"].dt.normalize()
+    full_days = week[day.groupby(day).transform("size") == 24]
+    if full_days.empty:
+        return
     st.subheader("Daily peaks")
-    daily = week.groupby(week["ts_local"].dt.normalize()).agg(
+    daily = full_days.groupby(day).agg(
         high=("temp_f", "max"), real=("demand_mwh", "max"),
         model=("predicted_mwh", "max")).reset_index()
     daily["difference"] = daily["model"] - daily["real"]
     whole = st.column_config.NumberColumn
     st.dataframe(daily, hide_index=True, width="stretch", column_config={
         "ts_local": st.column_config.DatetimeColumn("Day", format="ddd MMM D"),
-        "high": whole("High °F", format="%.0f"), "real": whole("Real peak MWh", format="%.0f"),
+        "high": whole("High °F", format="%.0f"),
+        "real": whole(f"{demand_name.split()[0]} peak MWh", format="%.0f"),
         "model": whole("Model's peak MWh", format="%.0f"),
         "difference": whole("Difference MWh", format="%+.0f")})
-    st.caption("This week was chosen because it had the hottest daily highs in the test period, "
-               "not because of how well the model did.")
+    if len(full_days) < len(week):
+        st.caption("Only full days are listed.")
 
 
 def accuracy() -> None:
@@ -199,7 +239,7 @@ predictions start from SRP's own forecasts for past hours instead.
 st.set_page_config(page_title="Phoenix Heat Forecaster", page_icon="🌡️", layout="centered")
 page = st.navigation([
     st.Page(next_week, title="Next 7 days", icon=":material/calendar_month:", default=True),
-    st.Page(replay, title="Heat wave replay", icon=":material/history:"),
+    st.Page(replay, title="Replay", icon=":material/history:"),
     st.Page(accuracy, title="Accuracy", icon=":material/target:"),
     st.Page(heat, title="Heat and demand", icon=":material/thermostat:"),
     st.Page(problems, title="Data problems", icon=":material/report:"),

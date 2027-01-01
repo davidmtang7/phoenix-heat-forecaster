@@ -19,6 +19,10 @@ FILES = {
         for name, n in {"7_day": 168, "24_hour": 24}.items()]),
     "replay": pd.DataFrame({"ts_local": HOURS, "demand_mwh": 5000.0, "predicted_mwh": 5100.0,
                             "lag_168h_mwh": 4500.0, "temp_f": 110.0}),
+    "last_week": pd.DataFrame({
+        "ts_local": HOURS[:100], "run_ts_utc": pd.Timestamp("2025-08-02 06:30"),
+        "demand_mwh": [None] + [3000.0] * 99, "predicted_mwh": 5100.0, "lag_168h_mwh": 3200.0,
+        "temp_f": 70.0}),
     "heat_curve": pd.DataFrame({"temp_f": [70.0, 110.0], "hours": 50, "low_mwh": 2000.0,
                                 "median_mwh": [3000.0, 7500.0], "high_mwh": 9000.0}),
     "data_check": pd.DataFrame({"month": pd.to_datetime(["2026-02-01", "2026-03-01"]),
@@ -49,6 +53,18 @@ def test_page_opens(app, page, title):
     app.run()
     assert not app.exception
     assert title in app.title[0].value
+
+
+def test_replay_opens_on_last_week_and_can_switch_to_the_heat_wave(app):
+    app._page_hash = calc_hash("replay")
+    app.run()
+    assert "don't show how accurate" in app.warning[0].value
+    assert "first 100 of 168 hours" in app.info[0].value
+    assert app.metric[0].value == "2,100 MWh"
+    app.button_group[0].set_value("August 2025 heat wave").run()
+    assert not app.exception
+    assert not app.warning
+    assert app.metric[0].value == "100 MWh"
 
 
 def test_a_label_with_an_apostrophe_still_draws(app):

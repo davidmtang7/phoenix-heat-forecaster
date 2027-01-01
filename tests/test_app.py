@@ -67,6 +67,23 @@ def test_replay_opens_on_last_week_and_can_switch_to_the_heat_wave(app):
     assert app.metric[0].value == "100 MWh"
 
 
+def test_replay_lines_can_be_turned_off(app):
+    def drawn():
+        charts = app.get("arrow_vega_lite_chart") or app.get("vega_lite_chart")
+        return [name for name in ("Reported demand", "Model", "Same hour the week before")
+                if f'"{name}"' in charts[0].proto.spec] if charts else []
+
+    app._page_hash = calc_hash("replay")
+    app.run()
+    assert drawn() == ["Reported demand", "Model", "Same hour the week before"]
+    app.button_group[1].set_value(["Model"]).run()
+    assert drawn() == ["Model"]
+    app.button_group[1].set_value([]).run()
+    assert not app.exception
+    assert drawn() == []
+    assert "at least one line" in app.info[-1].value
+
+
 def test_a_label_with_an_apostrophe_still_draws(app):
     import charts
     spec = charts.lines(FILES["data_check"], "month", {"reported_mwh": ("SRP's demand", "#000")},

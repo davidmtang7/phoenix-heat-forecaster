@@ -114,10 +114,15 @@ def compare(week: pd.DataFrame, demand_name: str) -> None:
     c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
 
     st.subheader("Demand")
-    show(lines(week, "ts_local", {
-        "demand_mwh": (demand_name, REAL), "predicted_mwh": ("Model", MODEL),
-        "lag_168h_mwh": ("Same hour the week before", GUESS)},
-        "MWh per hour", DAY_AXIS, HOUR_FORMAT, 380))
+    series = {"demand_mwh": (demand_name, REAL), "predicted_mwh": ("Model", MODEL),
+              "lag_168h_mwh": ("Same hour the week before", GUESS)}
+    names = [name for name, _ in series.values()]
+    chosen = st.pills("Lines to show", names, selection_mode="multi", default=names)
+    shown = {column: line for column, line in series.items() if line[0] in chosen}
+    if shown:
+        show(lines(week, "ts_local", shown, "MWh per hour", DAY_AXIS, HOUR_FORMAT, 380))
+    else:
+        st.info("Pick at least one line to show.", icon="ℹ️")
 
     day = week["ts_local"].dt.normalize()
     full_days = week[day.groupby(day).transform("size") == 24]

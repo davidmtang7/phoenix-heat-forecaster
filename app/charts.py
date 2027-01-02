@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 
-MODEL, REAL, GUESS = "#257de0", "#f47230", "#9c9c9c"
+MODEL, REAL, GUESS, SRP = "#257de0", "#f47230", "#9c9c9c", "#0b7a5c"
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 
 
@@ -21,7 +21,7 @@ def finish(chart: alt.Chart) -> alt.Chart:
 
 def lines(df: pd.DataFrame, x: str, series: dict[str, tuple[str, str]], y_title: str,
           x_axis: alt.Axis, tooltip_format: str, height: int = 320,
-          extra: list[alt.Chart] | None = None) -> alt.LayerChart:
+          extra: list[alt.Chart] | None = None, legend: bool = True) -> alt.LayerChart:
     """One line per column. series maps a column to its (label, color).
 
     extra holds more marks to draw on the same chart.
@@ -30,7 +30,7 @@ def lines(df: pd.DataFrame, x: str, series: dict[str, tuple[str, str]], y_title:
     long = df.rename(columns=labels).melt(x, list(labels.values()), "Series", "Value")
     color = alt.Color("Series:N", scale=alt.Scale(
         domain=list(labels.values()), range=[c for _, c in series.values()]),
-        legend=alt.Legend() if len(series) > 1 else None)
+        legend=alt.Legend() if legend and len(series) > 1 else None)
     hover = alt.selection_point(fields=[x], nearest=True, on="pointerover", empty=False)
 
     line = alt.Chart(long).mark_line(strokeWidth=2).encode(

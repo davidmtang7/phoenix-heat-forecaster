@@ -22,7 +22,7 @@ FILES = {
     "last_week": pd.DataFrame({
         "ts_local": HOURS[:100], "run_ts_utc": pd.Timestamp("2025-08-02 06:30"),
         "demand_mwh": [None] + [3000.0] * 99, "predicted_mwh": 5100.0, "lag_168h_mwh": 3200.0,
-        "temp_f": 70.0}),
+        "srp_forecast_mwh": [5000.0] * 76 + [None] * 24, "temp_f": 70.0}),
     "heat_curve": pd.DataFrame({"temp_f": [70.0, 110.0], "hours": 50, "low_mwh": 2000.0,
                                 "median_mwh": [3000.0, 7500.0], "high_mwh": 9000.0}),
     "data_check": pd.DataFrame({"month": pd.to_datetime(["2026-02-01", "2026-03-01"]),
@@ -58,26 +58,28 @@ def test_page_opens(app, page, title):
 def test_replay_opens_on_last_week_and_can_switch_to_the_heat_wave(app):
     app._page_hash = calc_hash("replay")
     app.run()
-    assert "don't show how accurate" in app.warning[0].value
+    assert "doesn't show how accurate" in app.warning[0].value
     assert "first 100 of 168 hours" in app.info[0].value
-    assert app.metric[0].value == "2,100 MWh"
+    assert [m.value for m in app.metric][:2] == ["100 MWh", "2,100 MWh"]
     app.button_group[0].set_value("August 2025 heat wave").run()
     assert not app.exception
     assert not app.warning
     assert app.metric[0].value == "100 MWh"
 
 
-def test_replay_lines_can_be_turned_off(app):
+def test_replay_lines_start_without_the_bad_data_and_can_be_changed(app):
     def drawn():
         charts = app.get("arrow_vega_lite_chart") or app.get("vega_lite_chart")
-        return [name for name in ("Reported demand", "Model", "Same hour the week before")
+        return [name for name in ("Model", "SRP's forecast", "Reported demand",
+                                  "Reported the week before")
                 if f'"{name}"' in charts[0].proto.spec] if charts else []
 
     app._page_hash = calc_hash("replay")
     app.run()
-    assert drawn() == ["Reported demand", "Model", "Same hour the week before"]
-    app.button_group[1].set_value(["Model"]).run()
-    assert drawn() == ["Model"]
+    assert drawn() == ["Model", "SRP's forecast"]
+    assert any("missing for 24 of these hours" in note.value for note in app.caption)
+    app.button_group[1].set_value(["predicted_mwh", "demand_mwh"]).run()
+    assert drawn() == ["Model", "Reported demand"]
     app.button_group[1].set_value([]).run()
     assert not app.exception
     assert drawn() == []

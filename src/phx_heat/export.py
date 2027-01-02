@@ -60,7 +60,7 @@ def last_week(runs: list[pd.DataFrame], reported: pd.DataFrame) -> pd.DataFrame:
     Until a full week has passed since the first saved forecast, this is that first forecast
     with only the hours reported so far.
     """
-    # SRP's forecast is published later than its demand, so wait for both.
+    # SRP sometimes leaves out a day of forecasts, so end at an hour that has both numbers.
     newest = reported.dropna(subset=["demand_mwh", "srp_forecast_mwh"])["ts_utc"].max()
     weeks = [run[run["forecast"] == "7_day"] for run in runs]
     finished = [week for week in weeks if week["ts_utc"].max() <= newest]

@@ -8,7 +8,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from charts import GUESS, INK, MODEL, MUTED, REAL, bars, finish, lines
+from charts import GUESS, INK, MODEL, MUTED, REAL, SRP, bars, finish, lines
 from data import load, load_metrics
 
 REPO = "https://github.com/davidmtang7/phoenix-heat-forecaster"
@@ -83,62 +83,90 @@ def replay_last_week() -> None:
         st.info("No saved forecast has any reported demand to compare with yet.", icon="ℹ️")
         return
     made = week["run_ts_utc"].iloc[0] - timedelta(hours=7)
-    st.write(f"The 7-day forecast saved on {when(made)}, next to the demand reported since then. "
-             "It moves forward with each daily run.")
+    st.write(f"The 7-day forecast saved on {when(made)}, next to SRP's own day-ahead forecast for "
+             "the same hours. It moves forward with each daily run.")
     if len(week) < 168:
         st.info(f"Forecasts have only been saved since {made:%B} {made.day}, {made.year}, so this "
                 f"shows the first {len(week)} of 168 hours.", icon="ℹ️")
-    st.warning("**The misses below don't show how accurate the model is.** SRP's reported demand "
-               "has looked too low since March 2026, and the model doesn't start from it. Much of "
-               "the gap may come from the reports. See *Data problems*.", icon="⚠️")
-    compare(week, "Reported demand")
+    st.warning("**This compares two forecasts, so it doesn't show how accurate the model is.** "
+               "SRP's reported demand has looked too low since March 2026, so its lines start "
+               "turned off. The model also starts from SRP's forecasts from a week or two "
+               "earlier, so some agreement is expected. See *Data problems*.", icon="⚠️")
+    a, b, c = st.columns(3)
+    a.metric("Average gap from SRP's forecast", mwh(average_gap(week, "srp_forecast_mwh")))
+    b.metric("Average gap from reported demand", mwh(average_gap(week, "demand_mwh")))
+    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
+    demand_chart(week, {
+        "predicted_mwh": ("Model", MODEL), "srp_forecast_mwh": ("SRP's forecast", SRP),
+        "demand_mwh": ("Reported demand", REAL),
+        "lag_168h_mwh": ("Reported the week before", GUESS)},
+        start_with=["predicted_mwh", "srp_forecast_mwh"])
+    missing = week["srp_forecast_mwh"].isna().sum()
+    if missing:
+        st.caption(f"SRP's forecast is missing for {missing} of these hours, so its line has a "
+                   "gap. Those hours are left out of the average gap from SRP's forecast.")
+    daily_peaks(week, "srp_forecast_mwh", "SRP's forecast peak MWh")
 
 
 def replay_heat_wave() -> None:
     st.write("What the model would have predicted just before August 2-8, 2025, next to what "
              "really happened. It only gets the weather forecasts and demand that were "
              "available at the time.")
-    compare(load("replay"), "Real demand")
+    week = load("replay")
+    guess_miss = (week["lag_168h_mwh"] - week["demand_mwh"]).abs().mean()
+    a, b, c = st.columns(3)
+    a.metric("Model's average miss", mwh(average_gap(week, "demand_mwh")))
+    b.metric("Copying the week before", mwh(guess_miss))
+    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
+    demand_chart(week, {
+        "predicted_mwh": ("Model", MODEL), "demand_mwh": ("Real demand", REAL),
+        "lag_168h_mwh": ("Same hour the week before", GUESS)})
+    daily_peaks(week, "demand_mwh", "Real peak MWh")
     st.caption("This week was chosen because it had the hottest daily highs in the test period, "
                "not because of how well the model did.")
 
 
-def compare(week: pd.DataFrame, demand_name: str) -> None:
-    """The model and the week before, next to demand."""
-    both = week.dropna(subset=["demand_mwh", "lag_168h_mwh"])  # score both on the same hours
-    miss = (both["predicted_mwh"] - both["demand_mwh"]).abs().mean()
-    guess_miss = (both["lag_168h_mwh"] - both["demand_mwh"]).abs().mean()
-    a, b, c = st.columns(3)
-    a.metric("Model's average miss", f"{miss:,.0f} MWh")
-    b.metric("Copying the week before", f"{guess_miss:,.0f} MWh")
-    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
+def mwh(value: float) -> str:
+    return f"{value:,.0f} MWh"
 
+
+def average_gap(week: pd.DataFrame, column: str) -> float:
+    """How far the model is from this column, in a typical hour."""
+    return (week["predicted_mwh"] - week[column]).abs().mean()
+
+
+def demand_chart(week: pd.DataFrame, series: dict[str, tuple[str, str]],
+                 start_with: list[str] | None = None) -> None:
+    """A chart with one button per line. The colored dots on the buttons are its legend."""
     st.subheader("Demand")
-    series = {"demand_mwh": (demand_name, REAL), "predicted_mwh": ("Model", MODEL),
-              "lag_168h_mwh": ("Same hour the week before", GUESS)}
-    names = [name for name, _ in series.values()]
-    chosen = st.pills("Lines to show", names, selection_mode="multi", default=names)
-    shown = {column: line for column, line in series.items() if line[0] in chosen}
+    chosen = st.pills(
+        "Lines to show", list(series), selection_mode="multi", default=start_with or list(series),
+        format_func=lambda column: f':color[●]{{foreground="{series[column][1]}"}} '
+                                   f"{series[column][0]}")
+    shown = {column: line for column, line in series.items() if column in chosen}
     if shown:
-        show(lines(week, "ts_local", shown, "MWh per hour", DAY_AXIS, HOUR_FORMAT, 380))
+        show(lines(week, "ts_local", shown, "MWh per hour", DAY_AXIS, HOUR_FORMAT, 380,
+                   legend=False))
     else:
         st.info("Pick at least one line to show.", icon="ℹ️")
 
+
+def daily_peaks(week: pd.DataFrame, compare_with: str, title: str) -> None:
     day = week["ts_local"].dt.normalize()
-    full_days = week[day.groupby(day).transform("size") == 24]
+    full_days = week[week[compare_with].groupby(day).transform("count") == 24]
     if full_days.empty:
         return
     st.subheader("Daily peaks")
     daily = full_days.groupby(day).agg(
-        high=("temp_f", "max"), real=("demand_mwh", "max"),
-        model=("predicted_mwh", "max")).reset_index()
-    daily["difference"] = daily["model"] - daily["real"]
+        high=("temp_f", "max"), model=("predicted_mwh", "max"),
+        other=(compare_with, "max")).reset_index()
+    daily["difference"] = daily["model"] - daily["other"]
     whole = st.column_config.NumberColumn
     st.dataframe(daily, hide_index=True, width="stretch", column_config={
         "ts_local": st.column_config.DatetimeColumn("Day", format="ddd MMM D"),
         "high": whole("High °F", format="%.0f"),
-        "real": whole(f"{demand_name.split()[0]} peak MWh", format="%.0f"),
         "model": whole("Model's peak MWh", format="%.0f"),
+        "other": whole(title, format="%.0f"),
         "difference": whole("Difference MWh", format="%+.0f")})
     if len(full_days) < len(week):
         st.caption("Only full days are listed.")

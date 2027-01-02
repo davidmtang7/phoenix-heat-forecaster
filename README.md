@@ -120,7 +120,7 @@ Every morning at about 6 AM Phoenix time, GitHub Actions downloads new data, cle
 
 To show how the tested model behaves, `replay` predicts the hottest week of the test period, August 2 to 8, 2025, as if it were made just before that week began. The average miss was 260 MWh, against 470 for copying the week before.
 
-The dashboard also shows the last 7 days: the newest saved 7-day forecast whose hours have all been reported, next to reported demand and the same hour the week before. It moves forward with each daily run. It is not an accuracy score, because that reported demand looks too low.
+The dashboard also shows the last 7 days: the newest saved 7-day forecast whose hours have all been reported, next to SRP's own day-ahead forecast. Reported demand can be turned on, but starts off because it looks too low. The view moves forward with each daily run. It compares two forecasts, so it is not an accuracy score.
 
 ## Dashboard
 

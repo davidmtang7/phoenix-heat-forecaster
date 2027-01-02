@@ -41,7 +41,10 @@ DATA_CHECK = """
 """
 
 REPORTED = """
-    select ts_utc, demand_mwh, temp_f from int_hourly_demand_weather order by ts_utc
+    select h.ts_utc, h.demand_mwh, h.temp_f, s.srp_forecast_mwh
+    from int_hourly_demand_weather as h
+    left join stg_srp_day_ahead as s on s.ts_utc = h.ts_utc
+    order by h.ts_utc
 """
 
 
@@ -57,7 +60,8 @@ def last_week(runs: list[pd.DataFrame], reported: pd.DataFrame) -> pd.DataFrame:
     Until a full week has passed since the first saved forecast, this is that first forecast
     with only the hours reported so far.
     """
-    newest = reported.loc[reported["demand_mwh"].notna(), "ts_utc"].max()
+    # SRP's forecast is published later than its demand, so wait for both.
+    newest = reported.dropna(subset=["demand_mwh", "srp_forecast_mwh"])["ts_utc"].max()
     weeks = [run[run["forecast"] == "7_day"] for run in runs]
     finished = [week for week in weeks if week["ts_utc"].max() <= newest]
     week = finished[-1] if finished else weeks[0]
@@ -67,9 +71,10 @@ def last_week(runs: list[pd.DataFrame], reported: pd.DataFrame) -> pd.DataFrame:
     return week.assign(
         demand_mwh=known["demand_mwh"].reindex(week["ts_utc"]).to_numpy(),
         temp_f=known["temp_f"].reindex(week["ts_utc"]).to_numpy(),
+        srp_forecast_mwh=known["srp_forecast_mwh"].reindex(week["ts_utc"]).to_numpy(),
         lag_168h_mwh=week_before.to_numpy(),
-    )[["ts_utc", "ts_local", "run_ts_utc", "demand_mwh", "predicted_mwh", "lag_168h_mwh",
-       "temp_f", "forecast_temp_f"]].reset_index(drop=True)
+    )[["ts_utc", "ts_local", "run_ts_utc", "demand_mwh", "predicted_mwh", "srp_forecast_mwh",
+       "lag_168h_mwh", "temp_f", "forecast_temp_f"]].reset_index(drop=True)
 
 
 def main() -> None:

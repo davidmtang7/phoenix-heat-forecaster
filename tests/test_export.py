@@ -1,4 +1,5 @@
 import pandas as pd
+import pytest
 
 from phx_heat.export import last_week
 
@@ -16,7 +17,8 @@ def saved(day):
 
 def reported(until):
     hours = pd.date_range(FIRST - pd.Timedelta("7D"), until, freq="h")
-    return pd.DataFrame({"ts_utc": hours, "demand_mwh": range(len(hours)), "temp_f": 50.0})
+    return pd.DataFrame({"ts_utc": hours, "demand_mwh": range(len(hours)), "temp_f": 50.0,
+                         "srp_forecast_mwh": 3900.0})
 
 
 def test_uses_the_newest_forecast_that_has_fully_happened():
@@ -25,6 +27,7 @@ def test_uses_the_newest_forecast_that_has_fully_happened():
     assert len(week) == 168
     assert (week["predicted_mwh"] == 4002).all()
     assert (week["demand_mwh"] - week["lag_168h_mwh"] == 168).all()
+    assert (week["srp_forecast_mwh"] == 3900).all()
     assert (week["temp_f"] == 50).all() and (week["forecast_temp_f"] == 60).all()
 
 
@@ -34,9 +37,10 @@ def test_before_a_full_week_it_shows_the_first_forecast_so_far():
     assert (week["predicted_mwh"] == 4000).all()
 
 
-def test_hours_not_reported_yet_do_not_count_as_happened():
+@pytest.mark.parametrize("column", ["demand_mwh", "srp_forecast_mwh"])
+def test_hours_not_reported_yet_do_not_count_as_happened(column):
     late = reported("2027-01-04 23:00")
-    late.loc[late.index[-5:], "demand_mwh"] = None
+    late.loc[late.index[-5:], column] = None
     assert len(last_week([saved(0)], late)) == 163
 
 

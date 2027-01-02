@@ -1,6 +1,16 @@
 [theme]
 base = "light"
-primaryColor = "#257de0"
+primaryColor = "#12805c"
+borderColor = "#9fd3bd"
+dataframeBorderColor = "#cfe8dd"
+dataframeHeaderBackgroundColor = "#f0f8f4"
+linkColor = "#12805c"
+baseRadius = "0.75rem"
+headingFontSizes = ["2.1rem", "1.5rem"]
+
+[theme.sidebar]
+backgroundColor = "#f0f8f4"
+secondaryBackgroundColor = "#d9eee4"
 
 [browser]
 gatherUsageStats = false

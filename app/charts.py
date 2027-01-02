@@ -2,7 +2,7 @@
 import altair as alt
 import pandas as pd
 
-MODEL, REAL, GUESS, SRP = "#257de0", "#f47230", "#9c9c9c", "#0b7a5c"
+MODEL, REAL, GUESS, SRP = "#257de0", "#f47230", "#9c9c9c", "#333333"
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 
 

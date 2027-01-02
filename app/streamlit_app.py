@@ -18,7 +18,8 @@ HOUR_FORMAT = "%a %b %-d, %-I %p"
 
 
 def show(chart: alt.Chart) -> None:
-    st.altair_chart(finish(chart), width="stretch", theme=None)
+    with st.container(border=True):
+        st.altair_chart(finish(chart), width="stretch", theme=None)
 
 
 def when(time: pd.Timestamp) -> str:
@@ -42,12 +43,15 @@ def next_week() -> None:
     peak = rows.loc[rows["predicted_mwh"].idxmax()]
     hottest = rows.loc[rows["temp_f"].idxmax()]
     a, b, c = st.columns(3)
-    a.metric("Highest predicted demand", f"{peak['predicted_mwh']:,.0f} MWh")
-    a.caption(when(peak["ts_local"]))
-    b.metric("Highest forecast temperature", f"{hottest['temp_f']:.0f}°F")
-    b.caption(when(hottest["ts_local"]))
-    c.metric("Forecast made", f"{made:%b} {made.day}")
-    c.caption(f"{made.hour % 12 or 12}:{made:%M %p} Phoenix time, updated every morning")
+    for column, label, value, note in [
+        (a, "Highest predicted demand", mwh(peak["predicted_mwh"]), when(peak["ts_local"])),
+        (b, "Highest temperature", f"{hottest['temp_f']:.0f}°F", when(hottest["ts_local"])),
+        (c, "Forecast made", f"{made:%b} {made.day}",
+         f"{made.hour % 12 or 12}:{made:%M %p}, updated daily"),
+    ]:
+        with column.container(border=True):
+            st.metric(label, value)
+            st.caption(note)
 
     axis = DAY_AXIS if week else HOUR_AXIS
     st.subheader("Predicted demand")
@@ -93,9 +97,9 @@ def replay_last_week() -> None:
                "turned off. The model also starts from SRP's forecasts from a week or two "
                "earlier, so some agreement is expected. See *Data problems*.", icon="⚠️")
     a, b, c = st.columns(3)
-    a.metric("Average gap from SRP's forecast", mwh(average_gap(week, "srp_forecast_mwh")))
-    b.metric("Average gap from reported demand", mwh(average_gap(week, "demand_mwh")))
-    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
+    a.metric("Avg gap: SRP's forecast", mwh(average_gap(week, "srp_forecast_mwh")), border=True)
+    b.metric("Avg gap: reported demand", mwh(average_gap(week, "demand_mwh")), border=True)
+    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F", border=True)
     demand_chart(week, {
         "predicted_mwh": ("Model", MODEL), "srp_forecast_mwh": ("SRP's forecast", SRP),
         "demand_mwh": ("Reported demand", REAL),
@@ -115,9 +119,9 @@ def replay_heat_wave() -> None:
     week = load("replay")
     guess_miss = (week["lag_168h_mwh"] - week["demand_mwh"]).abs().mean()
     a, b, c = st.columns(3)
-    a.metric("Model's average miss", mwh(average_gap(week, "demand_mwh")))
-    b.metric("Copying the week before", mwh(guess_miss))
-    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F")
+    a.metric("Model's average miss", mwh(average_gap(week, "demand_mwh")), border=True)
+    b.metric("Copying the week before", mwh(guess_miss), border=True)
+    c.metric("Hottest hour", f"{week['temp_f'].max():.0f}°F", border=True)
     demand_chart(week, {
         "predicted_mwh": ("Model", MODEL), "demand_mwh": ("Real demand", REAL),
         "lag_168h_mwh": ("Same hour the week before", GUESS)})
@@ -251,7 +255,7 @@ def problems() -> None:
     text = alt.Chart(start).mark_text(align="left", dx=6, dy=6, color=INK, fontSize=12).encode(
         x="month:T", y=alt.value(0), text="label:N")
     show(lines(check, "month", {
-        "srp_forecast_mwh": ("SRP's own forecast", GUESS),
+        "srp_forecast_mwh": ("SRP's own forecast", SRP),
         "reported_mwh": ("Reported demand", REAL)},
         "Average MWh per hour", alt.Axis(format="%b %Y", tickCount=8, grid=False), "%B %Y", 340, [mark, text]))
     st.markdown("""
